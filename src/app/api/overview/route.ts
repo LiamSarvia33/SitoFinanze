@@ -1,5 +1,5 @@
 import { connection, NextResponse } from "next/server";
-import { getCurrentMonthKey } from "@/lib/format";
+import { getCurrentMonthKey, getTodayISO } from "@/lib/format";
 import {
   fetchMarketPrice,
   getMonthlyPacEquivalent,
@@ -18,12 +18,14 @@ export async function GET() {
     const supabase = getSupabaseAdmin();
     const monthKey = getCurrentMonthKey();
     const monthStart = `${monthKey}-01`;
+    const todayISO = getTodayISO();
 
     const [txRes, catRes, posRes, settingsRes] = await Promise.all([
       supabase
         .from("transactions")
         .select("*")
         .gte("date", monthStart)
+        .lte("date", todayISO)
         .order("date", { ascending: false })
         .order("created_at", { ascending: false }),
       supabase.from("categories").select("id, name, color"),

@@ -197,16 +197,19 @@ export function SpeseClient() {
     [categories]
   );
 
-  // Transazioni filtrate per periodo e conto
+  // Transazioni filtrate per periodo e conto (esclude movimenti futuri programmati)
+  const todayISO = getTodayISO();
+
   const scopedTransactions = useMemo(() => {
     return transactions.filter((tx) => {
+      if (tx.date > todayISO) return false;
       if (!showAllTime && !tx.date.startsWith(monthKey)) return false;
       if (selectedAccountId !== "all" && tx.account_id !== selectedAccountId) {
         return false;
       }
       return true;
     });
-  }, [transactions, showAllTime, monthKey, selectedAccountId]);
+  }, [transactions, todayISO, showAllTime, monthKey, selectedAccountId]);
 
   const visibleTransactions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -268,6 +271,7 @@ export function SpeseClient() {
     for (const k of keys) byMonth.set(k, { income: 0, expense: 0 });
 
     for (const tx of transactions) {
+      if (tx.date > todayISO) continue;
       if (selectedAccountId !== "all" && tx.account_id !== selectedAccountId) {
         continue;
       }
