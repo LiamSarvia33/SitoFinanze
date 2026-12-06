@@ -3,7 +3,6 @@ import { AlertCircle, CheckCircle2, Receipt, TrendingUp } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
-export const dynamic = "force-dynamic";
 
 export default function HomePage() {
   const dbReady = isSupabaseConfigured();
