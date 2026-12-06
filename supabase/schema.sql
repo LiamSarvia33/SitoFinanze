@@ -134,3 +134,8 @@ insert into public.app_settings (key, value) values
   ('tr_cash_balance', '{"amount": 0, "currency": "EUR"}'::jsonb),
   ('monthly_budget', '{"amount": 0}'::jsonb)
 on conflict (key) do nothing;
+
+-- Permessi espliciti per service_role (necessari sui progetti Supabase recenti)
+grant usage on schema public to service_role;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to service_role;
