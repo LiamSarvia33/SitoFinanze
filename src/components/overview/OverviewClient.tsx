@@ -1,19 +1,35 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   AlertCircle,
+  ArrowLeftRight,
   ArrowRight,
+  Check,
+  Pencil,
   Plus,
   Receipt,
   TrendingUp,
+  Wallet,
 } from "lucide-react";
+import { TransferModal } from "@/components/expenses/TransferModal";
 import { formatDateIT, formatEUR, formatMonthLabel } from "@/lib/format";
+
+interface AccountBalance {
+  id: string;
+  name: string;
+  type: string;
+  balance: number;
+}
 
 interface OverviewResponse {
   dbReady: boolean;
   monthKey?: string;
+  balances?: {
+    totalBalance: number;
+    accounts: AccountBalance[];
+  };
   expenses?: {
     monthExpense: number;
     monthIncome: number;
@@ -44,6 +60,21 @@ interface OverviewResponse {
 export function OverviewClient() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<OverviewResponse | null>(null);
+  const [showTransfer, setShowTransfer] = useState(false);
+
+  const [editingAccId, setEditingAccId] = useState<string | null>(null);
+  const [editingValue, setEditingValue] = useState("");
+  const [savingAcc, setSavingAcc] = useState(false);
+
+  const refreshOverview = useCallback(async () => {
+    try {
+      const res = await fetch("/api/overview", { cache: "no-store" });
+      const json = (await res.json()) as OverviewResponse;
+      setData(json);
+    } catch {
+      // ignore transient error
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,10 +94,34 @@ export function OverviewClient() {
     };
   }, []);
 
+  const handleSaveAccountBalance = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!editingAccId || savingAcc) return;
+    const numeric = Number(editingValue.replace(",", "."));
+    if (!Number.isFinite(numeric)) return;
+
+    setSavingAcc(true);
+    try {
+      const res = await fetch("/api/expenses/accounts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: editingAccId, targetBalance: numeric }),
+      });
+      if (res.ok) {
+        setEditingAccId(null);
+        await refreshOverview();
+      }
+    } finally {
+      setSavingAcc(false);
+    }
+  };
+
   const dbReady = data?.dbReady ?? true;
+  const bal = data?.balances;
   const exp = data?.expenses;
   const inv = data?.investments;
   const pnlPositive = (inv?.portfolioPnL ?? 0) >= 0;
+  const accountsList = bal?.accounts ?? [];
 
   return (
     <div className="stack-lg">
@@ -75,15 +130,29 @@ export function OverviewClient() {
           <h1 className="page-title">Panoramica</h1>
           <p className="page-subtitle">
             {data?.monthKey
-              ? `${formatMonthLabel(data.monthKey)} · Spese e portafoglio PAC`
-              : "Riepilogo mensile di spese, entrate e investimenti."}
+              ? `${formatMonthLabel(data.monthKey)} · Saldo, spese e portafoglio PAC`
+              : "Riepilogo di saldo, spese e investimenti."}
           </p>
         </div>
 
-        <Link href="/spese?new=1" className="btn btn-primary">
-          <Plus size={16} />
-          <span>Nuova spesa</span>
-        </Link>
+        <div className="header-actions">
+          {accountsList.length >= 2 ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setShowTransfer(true)}
+              id="overview-transfer-btn"
+            >
+              <ArrowLeftRight size={15} />
+              <span>Trasferisci</span>
+            </button>
+          ) : null}
+
+          <Link href="/spese?new=1" className="btn btn-primary">
+            <Plus size={16} />
+            <span>Nuova spesa</span>
+          </Link>
+        </div>
       </header>
 
       {!loading && !dbReady ? (
@@ -97,6 +166,100 @@ export function OverviewClient() {
           </div>
         </div>
       ) : null}
+
+      {/* Saldo disponibile per conto */}
+      <section className="card" aria-label="Saldo disponibile">
+        <div className="section-head" style={{ marginBottom: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Wallet size={17} />
+            <div>
+              <p className="card-label">Saldo liquido totale</p>
+              <p className="card-value num" style={{ marginTop: 2 }}>
+                {loading ? "—" : formatEUR(bal?.totalBalance ?? 0)}
+              </p>
+            </div>
+          </div>
+
+          {accountsList.length >= 2 ? (
+            <button
+              type="button"
+              className="chip"
+              onClick={() => setShowTransfer(true)}
+            >
+              <ArrowLeftRight size={13} /> Conto ↔ Contanti
+            </button>
+          ) : null}
+        </div>
+
+        {accountsList.length > 0 ? (
+          <div className="grid-3">
+            {accountsList.map((acc) => {
+              const isEditing = editingAccId === acc.id;
+              return (
+                <div
+                  key={acc.id}
+                  style={{
+                    padding: "12px 14px",
+                    borderRadius: "var(--radius-md)",
+                    background: "var(--surface-subtle)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <p className="card-label">{acc.name}</p>
+                    {isEditing ? (
+                      <form
+                        onSubmit={handleSaveAccountBalance}
+                        style={{ display: "flex", gap: 6, marginTop: 6 }}
+                      >
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={editingValue}
+                          onChange={(e) => setEditingValue(e.target.value)}
+                          className="input num"
+                          style={{ height: 32, padding: "0 8px", fontSize: "0.85rem" }}
+                          autoFocus
+                        />
+                        <button
+                          type="submit"
+                          disabled={savingAcc}
+                          className="icon-btn icon-btn-sm"
+                          aria-label="Salva saldo"
+                        >
+                          <Check size={14} />
+                        </button>
+                      </form>
+                    ) : (
+                      <strong className="num" style={{ fontSize: "1.05rem" }}>
+                        {formatEUR(acc.balance)}
+                      </strong>
+                    )}
+                  </div>
+
+                  {!isEditing ? (
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn-sm"
+                      onClick={() => {
+                        setEditingAccId(acc.id);
+                        setEditingValue(String(acc.balance));
+                      }}
+                      title={`Riallinea saldo ${acc.name}`}
+                      aria-label={`Riallinea saldo ${acc.name}`}
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+      </section>
 
       <section className="grid-3" aria-label="Indicatori principali">
         <article className="card">
@@ -253,6 +416,14 @@ export function OverviewClient() {
           )}
         </div>
       </section>
+
+      {showTransfer ? (
+        <TransferModal
+          accounts={accountsList}
+          onClose={() => setShowTransfer(false)}
+          onCompleted={() => void refreshOverview()}
+        />
+      ) : null}
     </div>
   );
 }

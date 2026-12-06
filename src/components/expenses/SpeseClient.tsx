@@ -229,22 +229,34 @@ export function SpeseClient() {
     });
   }, [scopedTransactions, searchQuery, categoryById, accountById]);
 
+  const transferCatIds = useMemo(
+    () =>
+      new Set(
+        categories
+          .filter((c) => c.name.toLowerCase() === "trasferimento")
+          .map((c) => c.id)
+      ),
+    [categories]
+  );
+
   const totals = useMemo(() => {
     let expense = 0;
     let income = 0;
     for (const tx of scopedTransactions) {
+      if (tx.category_id && transferCatIds.has(tx.category_id)) continue;
       if (tx.type === "expense") expense += tx.amount;
       else income += tx.amount;
     }
     const net = income - expense;
     const savingsRate = income > 0 ? Math.round((net / income) * 100) : null;
     return { expense, income, net, savingsRate };
-  }, [scopedTransactions]);
+  }, [scopedTransactions, transferCatIds]);
 
   const categoryBreakdown: CategoryBreakdownItem[] = useMemo(() => {
     const map = new Map<string, CategoryBreakdownItem>();
     for (const tx of scopedTransactions) {
       if (tx.type !== "expense") continue;
+      if (tx.category_id && transferCatIds.has(tx.category_id)) continue;
       const cat = tx.category_id ? categoryById.get(tx.category_id) : null;
       const id = cat?.id ?? "uncategorized";
       const existing = map.get(id);
@@ -263,7 +275,7 @@ export function SpeseClient() {
       }
     }
     return Array.from(map.values()).sort((a, b) => b.total - a.total);
-  }, [scopedTransactions, categoryById]);
+  }, [scopedTransactions, categoryById, transferCatIds]);
 
   const monthlyTrend: MonthlyTrendPoint[] = useMemo(() => {
     const keys = getRecentMonthKeys(monthKey, 6);
@@ -272,6 +284,7 @@ export function SpeseClient() {
 
     for (const tx of transactions) {
       if (tx.date > todayISO) continue;
+      if (tx.category_id && transferCatIds.has(tx.category_id)) continue;
       if (selectedAccountId !== "all" && tx.account_id !== selectedAccountId) {
         continue;
       }
@@ -295,7 +308,7 @@ export function SpeseClient() {
         expense: bucket.expense,
       };
     });
-  }, [transactions, monthKey, selectedAccountId]);
+  }, [transactions, todayISO, monthKey, selectedAccountId, transferCatIds]);
 
   const handleDeleteTx = async (id: string) => {
     const prev = transactions;

@@ -20,14 +20,19 @@ export async function GET() {
     const monthStart = `${monthKey}-01`;
     const todayISO = getTodayISO();
 
-    const [txRes, catRes, posRes, settingsRes] = await Promise.all([
+    const [allTxRes, accRes, catRes, posRes, settingsRes] = await Promise.all([
       supabase
         .from("transactions")
-        .select("*")
-        .gte("date", monthStart)
+        .select("id, date, type, amount, account_id, category_id, description")
         .lte("date", todayISO)
         .order("date", { ascending: false })
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .limit(5000),
+      supabase
+        .from("accounts")
+        .select("id, name, type, initial_balance, is_default")
+        .order("is_default", { ascending: false })
+        .order("name"),
       supabase.from("categories").select("id, name, color"),
       supabase.from("investment_positions").select("*"),
       supabase
@@ -36,11 +41,12 @@ export async function GET() {
         .in("key", ["tr_cash_balance", "monthly_budget", "tr_realized_pnl"]),
     ]);
 
-    if (txRes.error || catRes.error || posRes.error) {
+    if (allTxRes.error || accRes.error || catRes.error || posRes.error) {
       return NextResponse.json(
         {
           error:
-            txRes.error?.message ??
+            allTxRes.error?.message ??
+            accRes.error?.message ??
             catRes.error?.message ??
             posRes.error?.message ??
             "Errore panoramica",
@@ -49,9 +55,17 @@ export async function GET() {
       );
     }
 
-    const catById = new Map(
-      (catRes.data ?? []).map((c) => [c.id, c])
+    const catById = new Map((catRes.data ?? []).map((c) => [c.id, c]));
+    const transferCatIds = new Set(
+      (catRes.data ?? [])
+        .filter((c) => c.name.toLowerCase() === "trasferimento")
+        .map((c) => c.id)
     );
+
+    const balanceByAccount = new Map<string, number>();
+    for (const acc of accRes.data ?? []) {
+      balanceByAccount.set(acc.id, Number(acc.initial_balance ?? 0));
+    }
 
     let monthExpense = 0;
     let monthIncome = 0;
@@ -60,29 +74,61 @@ export async function GET() {
       { name: string; color: string; total: number }
     >();
 
-    const monthTx = (txRes.data ?? []).map((t) => ({
+    const allTx = (allTxRes.data ?? []).map((t) => ({
       ...t,
       amount: Number(t.amount),
     }));
 
-    for (const tx of monthTx) {
-      if (tx.type === "expense") {
-        monthExpense += tx.amount;
-        const cat = tx.category_id ? catById.get(tx.category_id) : null;
-        const key = cat?.id ?? "none";
-        const cur = spendByCat.get(key);
-        if (cur) cur.total += tx.amount;
-        else {
-          spendByCat.set(key, {
-            name: cat?.name ?? "Senza categoria",
-            color: cat?.color ?? "#64748b",
-            total: tx.amount,
-          });
+    const monthTx: typeof allTx = [];
+
+    for (const tx of allTx) {
+      // Aggiorna sempre il saldo del conto (inclusi trasferimenti!)
+      if (tx.account_id && balanceByAccount.has(tx.account_id)) {
+        const cur = balanceByAccount.get(tx.account_id) ?? 0;
+        balanceByAccount.set(
+          tx.account_id,
+          cur + (tx.type === "income" ? tx.amount : -tx.amount)
+        );
+      }
+
+      // Metriche del mese corrente
+      if (tx.date >= monthStart) {
+        monthTx.push(tx);
+        const isTransfer = Boolean(
+          tx.category_id && transferCatIds.has(tx.category_id)
+        );
+        if (isTransfer) continue;
+
+        if (tx.type === "expense") {
+          monthExpense += tx.amount;
+          const cat = tx.category_id ? catById.get(tx.category_id) : null;
+          const key = cat?.id ?? "none";
+          const cur = spendByCat.get(key);
+          if (cur) cur.total += tx.amount;
+          else {
+            spendByCat.set(key, {
+              name: cat?.name ?? "Senza categoria",
+              color: cat?.color ?? "#64748b",
+              total: tx.amount,
+            });
+          }
+        } else {
+          monthIncome += tx.amount;
         }
-      } else {
-        monthIncome += tx.amount;
       }
     }
+
+    const accountBalances = (accRes.data ?? []).map((acc) => ({
+      id: acc.id,
+      name: acc.name,
+      type: acc.type,
+      balance: Math.round((balanceByAccount.get(acc.id) ?? 0) * 100) / 100,
+    }));
+
+    const totalBalance =
+      Math.round(
+        accountBalances.reduce((sum, a) => sum + a.balance, 0) * 100
+      ) / 100;
 
     const topCategories = Array.from(spendByCat.values())
       .sort((a, b) => b.total - a.total)
@@ -161,6 +207,10 @@ export async function GET() {
     return NextResponse.json({
       dbReady: true,
       monthKey,
+      balances: {
+        totalBalance,
+        accounts: accountBalances,
+      },
       expenses: {
         monthExpense: Math.round(monthExpense * 100) / 100,
         monthIncome: Math.round(monthIncome * 100) / 100,
