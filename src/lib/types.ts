@@ -104,9 +104,11 @@ export interface InvestmentsBootstrapResponse {
   positions: EnrichedPosition[];
   contributions: InvestmentContribution[];
   trCashBalance: number;
+  realizedPnl: number;
   summary: {
     totalMarketValue: number;
     totalInvested: number;
+    openProfitLoss: number;
     totalProfitLoss: number;
     totalProfitLossPct: number;
     monthlyPacTotal: number;

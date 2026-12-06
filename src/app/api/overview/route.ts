@@ -31,7 +31,7 @@ export async function GET() {
       supabase
         .from("app_settings")
         .select("key, value")
-        .in("key", ["tr_cash_balance", "monthly_budget"]),
+        .in("key", ["tr_cash_balance", "monthly_budget", "tr_realized_pnl"]),
     ]);
 
     if (txRes.error || catRes.error || posRes.error) {
@@ -117,17 +117,9 @@ export async function GET() {
       }
     });
 
-    portfolioValue = Math.round(portfolioValue * 100) / 100;
-    portfolioInvested = Math.round(portfolioInvested * 100) / 100;
-    const portfolioPnL =
-      Math.round((portfolioValue - portfolioInvested) * 100) / 100;
-    const portfolioPnLPct =
-      portfolioInvested > 0
-        ? Math.round((portfolioPnL / portfolioInvested) * 10000) / 100
-        : 0;
-
     let trCashBalance = 0;
     let monthlyBudget = 0;
+    let realizedPnl = 0;
     for (const s of settingsRes.data ?? []) {
       const val = s.value as { amount?: unknown } | null;
       if (s.key === "tr_cash_balance" && typeof val?.amount === "number") {
@@ -136,7 +128,20 @@ export async function GET() {
       if (s.key === "monthly_budget" && typeof val?.amount === "number") {
         monthlyBudget = val.amount;
       }
+      if (s.key === "tr_realized_pnl" && typeof val?.amount === "number") {
+        realizedPnl = val.amount;
+      }
     }
+
+    portfolioValue = Math.round(portfolioValue * 100) / 100;
+    portfolioInvested = Math.round(portfolioInvested * 100) / 100;
+    const portfolioPnL =
+      Math.round((portfolioValue - portfolioInvested + realizedPnl) * 100) / 100;
+    const effectiveInvested = Math.max(0, portfolioInvested - realizedPnl);
+    const portfolioPnLPct =
+      effectiveInvested > 0
+        ? Math.round((portfolioPnL / effectiveInvested) * 10000) / 100
+        : 0;
 
     const recentTransactions = monthTx.slice(0, 5).map((tx) => {
       const cat = tx.category_id ? catById.get(tx.category_id) : null;

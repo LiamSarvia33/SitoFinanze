@@ -40,6 +40,7 @@ export function InvestimentiClient() {
   const [summary, setSummary] = useState<InvestmentsBootstrapResponse["summary"]>({
     totalMarketValue: 0,
     totalInvested: 0,
+    openProfitLoss: 0,
     totalProfitLoss: 0,
     totalProfitLossPct: 0,
     monthlyPacTotal: 0,

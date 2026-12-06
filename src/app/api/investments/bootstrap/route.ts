@@ -15,9 +15,11 @@ export async function GET() {
       positions: [],
       contributions: [],
       trCashBalance: 0,
+      realizedPnl: 0,
       summary: {
         totalMarketValue: 0,
         totalInvested: 0,
+        openProfitLoss: 0,
         totalProfitLoss: 0,
         totalProfitLossPct: 0,
         monthlyPacTotal: 0,
@@ -29,7 +31,7 @@ export async function GET() {
   try {
     const supabase = getSupabaseAdmin();
 
-    const [posRes, contribRes, cashRes] = await Promise.all([
+    const [posRes, contribRes, settingsRes] = await Promise.all([
       supabase
         .from("investment_positions")
         .select("*")
@@ -43,9 +45,8 @@ export async function GET() {
         .limit(200),
       supabase
         .from("app_settings")
-        .select("value")
-        .eq("key", "tr_cash_balance")
-        .maybeSingle(),
+        .select("key, value")
+        .in("key", ["tr_cash_balance", "tr_realized_pnl"]),
     ]);
 
     if (posRes.error || contribRes.error) {
@@ -118,6 +119,18 @@ export async function GET() {
 
     positions.sort((a, b) => b.market_value - a.market_value);
 
+    let trCashBalance = 0;
+    let realizedPnl = 0;
+    for (const s of settingsRes.data ?? []) {
+      const val = s.value as { amount?: unknown } | null;
+      if (s.key === "tr_cash_balance" && typeof val?.amount === "number") {
+        trCashBalance = val.amount;
+      }
+      if (s.key === "tr_realized_pnl" && typeof val?.amount === "number") {
+        realizedPnl = val.amount;
+      }
+    }
+
     const totalMarketValue =
       Math.round(
         positions.reduce((sum, p) => sum + p.market_value, 0) * 100
@@ -126,21 +139,20 @@ export async function GET() {
       Math.round(
         positions.reduce((sum, p) => sum + p.invested_value, 0) * 100
       ) / 100;
-    const totalProfitLoss =
+    const openProfitLoss =
       Math.round((totalMarketValue - totalInvested) * 100) / 100;
+    const totalProfitLoss =
+      Math.round((openProfitLoss + realizedPnl) * 100) / 100;
+    const effectiveInvested = Math.max(0, totalInvested - realizedPnl);
     const totalProfitLossPct =
-      totalInvested > 0
-        ? Math.round((totalProfitLoss / totalInvested) * 10000) / 100
+      effectiveInvested > 0
+        ? Math.round((totalProfitLoss / effectiveInvested) * 10000) / 100
         : 0;
     const monthlyPacTotal =
       Math.round(
         positions.reduce((sum, p) => sum + p.monthly_pac_equivalent, 0) * 100
       ) / 100;
     const activePacCount = positions.filter((p) => p.has_pac).length;
-
-    const cashObj = cashRes.data?.value as { amount?: unknown } | null;
-    const trCashBalance =
-      typeof cashObj?.amount === "number" ? cashObj.amount : 0;
 
     return NextResponse.json({
       dbReady: true,
@@ -152,9 +164,11 @@ export async function GET() {
         price_per_share: Number(c.price_per_share),
       })),
       trCashBalance,
+      realizedPnl,
       summary: {
         totalMarketValue,
         totalInvested,
+        openProfitLoss,
         totalProfitLoss,
         totalProfitLossPct,
         monthlyPacTotal,
