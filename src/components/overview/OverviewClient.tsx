@@ -11,6 +11,7 @@ import {
   Plus,
   Receipt,
   Repeat,
+  Trash2,
   Wallet,
 } from "lucide-react";
 import { TransferModal } from "@/components/expenses/TransferModal";
@@ -115,6 +116,22 @@ export function OverviewClient() {
       }
     } finally {
       setSavingAcc(false);
+    }
+  };
+
+  const handleDeleteAccount = async (acc: AccountBalance) => {
+    if (
+      !window.confirm(
+        `Eliminare il conto "${acc.name}"? Eventuali movimenti collegati verranno spostati sul conto principale.`
+      )
+    ) {
+      return;
+    }
+    const res = await fetch(`/api/expenses/accounts?id=${acc.id}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      await refreshOverview();
     }
   };
 
@@ -246,18 +263,31 @@ export function OverviewClient() {
                   </div>
 
                   {!isEditing ? (
-                    <button
-                      type="button"
-                      className="icon-btn icon-btn-sm"
-                      onClick={() => {
-                        setEditingAccId(acc.id);
-                        setEditingValue(String(acc.balance));
-                      }}
-                      title={`Riallinea saldo ${acc.name}`}
-                      aria-label={`Riallinea saldo ${acc.name}`}
-                    >
-                      <Pencil size={13} />
-                    </button>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        className="icon-btn icon-btn-sm"
+                        onClick={() => {
+                          setEditingAccId(acc.id);
+                          setEditingValue(String(acc.balance));
+                        }}
+                        title={`Riallinea saldo ${acc.name}`}
+                        aria-label={`Riallinea saldo ${acc.name}`}
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      {accountsList.length > 1 ? (
+                        <button
+                          type="button"
+                          className="icon-btn icon-btn-sm"
+                          onClick={() => void handleDeleteAccount(acc)}
+                          title={`Elimina conto ${acc.name}`}
+                          aria-label={`Elimina conto ${acc.name}`}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
               );
