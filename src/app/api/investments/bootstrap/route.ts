@@ -1,4 +1,5 @@
 import { connection, NextResponse } from "next/server";
+import { processDuePacs } from "@/lib/auto-pac";
 import {
   fetchMarketPrice,
   getMonthlyPacEquivalent,
@@ -30,6 +31,7 @@ export async function GET() {
 
   try {
     const supabase = getSupabaseAdmin();
+    await processDuePacs(supabase);
 
     const [posRes, contribRes, settingsRes] = await Promise.all([
       supabase

@@ -1,4 +1,5 @@
 import { connection, NextResponse } from "next/server";
+import { processDuePacs } from "@/lib/auto-pac";
 import { getCurrentMonthKey, getTodayISO } from "@/lib/format";
 import {
   fetchMarketPrice,
@@ -16,6 +17,7 @@ export async function GET() {
 
   try {
     const supabase = getSupabaseAdmin();
+    await processDuePacs(supabase);
     const monthKey = getCurrentMonthKey();
     const monthStart = `${monthKey}-01`;
     const todayISO = getTodayISO();
