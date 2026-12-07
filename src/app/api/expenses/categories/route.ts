@@ -92,6 +92,7 @@ export async function PATCH(request: NextRequest) {
   try {
     const body = (await request.json()) as {
       id?: unknown;
+      name?: unknown;
       monthly_budget?: unknown;
       color?: unknown;
     };
@@ -102,6 +103,16 @@ export async function PATCH(request: NextRequest) {
     }
 
     const updates: Record<string, unknown> = {};
+    if (typeof body.name === "string") {
+      const trimmed = body.name.trim().slice(0, 60);
+      if (!trimmed) {
+        return NextResponse.json(
+          { error: "Il nome categoria non puo' essere vuoto." },
+          { status: 400 }
+        );
+      }
+      updates.name = trimmed;
+    }
     if (body.monthly_budget !== undefined) {
       if (body.monthly_budget === null || body.monthly_budget === "") {
         updates.monthly_budget = null;

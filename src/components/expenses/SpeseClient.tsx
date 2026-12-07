@@ -5,14 +5,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeftRight,
+  Check,
   ChevronLeft,
   ChevronRight,
   Download,
+  Pencil,
   Plus,
   Repeat,
   Search,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import {
   CategoryBreakdownChart,
@@ -94,6 +97,11 @@ export function SpeseClient() {
   const [newCatType, setNewCatType] = useState<TransactionType>("expense");
   const [newCatColor, setNewCatColor] = useState(COLOR_SWATCHES[0]);
   const [newCatBudget, setNewCatBudget] = useState("");
+
+  // Inline edit state for existing category
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editingCatName, setEditingCatName] = useState("");
+  const [editingCatBudget, setEditingCatBudget] = useState("");
 
   // Form state for global monthly budget
   const [budgetInput, setBudgetInput] = useState("");
@@ -353,6 +361,38 @@ export function SpeseClient() {
     if (res.ok) {
       setCategories((prev) => prev.filter((c) => c.id !== id));
     }
+  };
+
+  const handleSaveCategoryEdit = async (cat: Category) => {
+    const trimmed = editingCatName.trim();
+    if (!trimmed) return;
+
+    const payload: Record<string, unknown> = {
+      id: cat.id,
+      name: trimmed,
+    };
+    if (cat.type === "expense") {
+      payload.monthly_budget = editingCatBudget.trim()
+        ? Number(editingCatBudget.replace(",", "."))
+        : null;
+    }
+
+    const res = await fetch("/api/expenses/categories", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json()) as { category?: Category; error?: string };
+    if (!res.ok || !data.category) {
+      setError(data.error ?? "Errore nella modifica della categoria.");
+      return;
+    }
+    setCategories((prev) =>
+      prev
+        .map((c) => (c.id === cat.id ? data.category! : c))
+        .sort((a, b) => a.name.localeCompare(b.name))
+    );
+    setEditingCatId(null);
   };
 
   const handleSaveGlobalBudget = async (e: FormEvent<HTMLFormElement>) => {
@@ -786,74 +826,128 @@ export function SpeseClient() {
             </form>
 
             <div className="grid-2" id="categories-manager">
-              <div>
-                <p className="field-label" style={{ marginBottom: 8 }}>
-                  Categorie Uscite (
-                  {editableCategories.filter((c) => c.type === "expense").length})
-                </p>
-                <ul className="tx-list">
-                  {editableCategories
-                    .filter((c) => c.type === "expense")
-                    .map((cat) => (
-                      <li key={cat.id} className="tx-row">
-                        <div className="tx-left">
-                          <span
-                            className="tx-dot"
-                            style={{ backgroundColor: cat.color }}
-                          />
-                          <div>
-                            <div className="tx-title">{cat.name}</div>
-                            {cat.monthly_budget ? (
-                              <div className="tx-meta num">
-                                Budget {formatEUR(cat.monthly_budget)}/mese
-                              </div>
-                            ) : null}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="icon-btn icon-btn-sm"
-                          onClick={() => handleDeleteCategory(cat.id)}
-                          aria-label={`Elimina categoria ${cat.name}`}
-                          title="Elimina categoria"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </li>
-                    ))}
-                </ul>
-              </div>
-
-              <div>
-                <p className="field-label" style={{ marginBottom: 8 }}>
-                  Categorie Entrate (
-                  {editableCategories.filter((c) => c.type === "income").length})
-                </p>
-                <ul className="tx-list">
-                  {editableCategories
-                    .filter((c) => c.type === "income")
-                    .map((cat) => (
-                      <li key={cat.id} className="tx-row">
-                        <div className="tx-left">
-                          <span
-                            className="tx-dot"
-                            style={{ backgroundColor: cat.color }}
-                          />
-                          <div className="tx-title">{cat.name}</div>
-                        </div>
-                        <button
-                          type="button"
-                          className="icon-btn icon-btn-sm"
-                          onClick={() => handleDeleteCategory(cat.id)}
-                          aria-label={`Elimina categoria ${cat.name}`}
-                          title="Elimina categoria"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </li>
-                    ))}
-                </ul>
-              </div>
+              {(["expense", "income"] as const).map((catType) => {
+                const list = editableCategories.filter((c) => c.type === catType);
+                return (
+                  <div key={catType}>
+                    <p className="field-label" style={{ marginBottom: 8 }}>
+                      {catType === "expense"
+                        ? `Categorie Uscite (${list.length})`
+                        : `Categorie Entrate (${list.length})`}
+                    </p>
+                    <ul className="tx-list">
+                      {list.map((cat) => {
+                        const isEditing = editingCatId === cat.id;
+                        return (
+                          <li key={cat.id} className="tx-row">
+                            {isEditing ? (
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  void handleSaveCategoryEdit(cat);
+                                }}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 6,
+                                  width: "100%",
+                                }}
+                              >
+                                <input
+                                  type="text"
+                                  value={editingCatName}
+                                  onChange={(e) =>
+                                    setEditingCatName(e.target.value)
+                                  }
+                                  className="input"
+                                  style={{ height: 34, flex: 1, minWidth: 90 }}
+                                  autoFocus
+                                  required
+                                />
+                                {catType === "expense" ? (
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    placeholder="Budget €"
+                                    value={editingCatBudget}
+                                    onChange={(e) =>
+                                      setEditingCatBudget(e.target.value)
+                                    }
+                                    className="input num"
+                                    style={{ height: 34, width: 92 }}
+                                  />
+                                ) : null}
+                                <button
+                                  type="submit"
+                                  className="icon-btn icon-btn-sm"
+                                  aria-label="Salva modifica"
+                                  title="Salva"
+                                >
+                                  <Check size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="icon-btn icon-btn-sm"
+                                  onClick={() => setEditingCatId(null)}
+                                  aria-label="Annulla"
+                                  title="Annulla"
+                                >
+                                  <X size={14} />
+                                </button>
+                              </form>
+                            ) : (
+                              <>
+                                <div className="tx-left">
+                                  <span
+                                    className="tx-dot"
+                                    style={{ backgroundColor: cat.color }}
+                                  />
+                                  <div>
+                                    <div className="tx-title">{cat.name}</div>
+                                    {cat.monthly_budget ? (
+                                      <div className="tx-meta num">
+                                        Budget {formatEUR(cat.monthly_budget)}/mese
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                </div>
+                                <div style={{ display: "flex", gap: 6 }}>
+                                  <button
+                                    type="button"
+                                    className="icon-btn icon-btn-sm"
+                                    onClick={() => {
+                                      setEditingCatId(cat.id);
+                                      setEditingCatName(cat.name);
+                                      setEditingCatBudget(
+                                        cat.monthly_budget
+                                          ? String(cat.monthly_budget)
+                                          : ""
+                                      );
+                                    }}
+                                    aria-label={`Modifica categoria ${cat.name}`}
+                                    title="Modifica nome"
+                                  >
+                                    <Pencil size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn icon-btn-sm"
+                                    onClick={() => handleDeleteCategory(cat.id)}
+                                    aria-label={`Elimina categoria ${cat.name}`}
+                                    title="Elimina categoria"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })}
             </div>
           </div>
         ) : null}
