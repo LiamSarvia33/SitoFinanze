@@ -785,39 +785,76 @@ export function SpeseClient() {
               </button>
             </form>
 
-            <ul className="tx-list">
-              {editableCategories.map((cat) => (
-                <li key={cat.id} className="tx-row">
-                  <div className="tx-left">
-                    <span
-                      className="tx-dot"
-                      style={{ backgroundColor: cat.color }}
-                    />
-                    <div>
-                      <div className="tx-title">{cat.name}</div>
-                      <div className="tx-meta">
-                        <span>
-                          {cat.type === "income" ? "Entrata" : "Uscita"}
-                        </span>
-                        {cat.monthly_budget ? (
-                          <span className="num">
-                            · Budget {formatEUR(cat.monthly_budget)}/mese
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="icon-btn icon-btn-sm"
-                    onClick={() => handleDeleteCategory(cat.id)}
-                    aria-label={`Elimina categoria ${cat.name}`}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="grid-2" id="categories-manager">
+              <div>
+                <p className="field-label" style={{ marginBottom: 8 }}>
+                  Categorie Uscite (
+                  {editableCategories.filter((c) => c.type === "expense").length})
+                </p>
+                <ul className="tx-list">
+                  {editableCategories
+                    .filter((c) => c.type === "expense")
+                    .map((cat) => (
+                      <li key={cat.id} className="tx-row">
+                        <div className="tx-left">
+                          <span
+                            className="tx-dot"
+                            style={{ backgroundColor: cat.color }}
+                          />
+                          <div>
+                            <div className="tx-title">{cat.name}</div>
+                            {cat.monthly_budget ? (
+                              <div className="tx-meta num">
+                                Budget {formatEUR(cat.monthly_budget)}/mese
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="icon-btn icon-btn-sm"
+                          onClick={() => handleDeleteCategory(cat.id)}
+                          aria-label={`Elimina categoria ${cat.name}`}
+                          title="Elimina categoria"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+
+              <div>
+                <p className="field-label" style={{ marginBottom: 8 }}>
+                  Categorie Entrate (
+                  {editableCategories.filter((c) => c.type === "income").length})
+                </p>
+                <ul className="tx-list">
+                  {editableCategories
+                    .filter((c) => c.type === "income")
+                    .map((cat) => (
+                      <li key={cat.id} className="tx-row">
+                        <div className="tx-left">
+                          <span
+                            className="tx-dot"
+                            style={{ backgroundColor: cat.color }}
+                          />
+                          <div className="tx-title">{cat.name}</div>
+                        </div>
+                        <button
+                          type="button"
+                          className="icon-btn icon-btn-sm"
+                          onClick={() => handleDeleteCategory(cat.id)}
+                          aria-label={`Elimina categoria ${cat.name}`}
+                          title="Elimina categoria"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            </div>
           </div>
         ) : null}
       </section>
