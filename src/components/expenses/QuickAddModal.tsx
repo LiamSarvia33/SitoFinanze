@@ -33,11 +33,15 @@ export function QuickAddModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const visibleCategories = categories.filter((c) => c.type === type);
+  const visibleCategories = categories.filter(
+    (c) => c.type === type && c.name.toLowerCase() !== "trasferimento"
+  );
 
   const handleTypeChange = (nextType: TransactionType) => {
     setType(nextType);
-    const firstForType = categories.find((c) => c.type === nextType);
+    const firstForType = categories.find(
+      (c) => c.type === nextType && c.name.toLowerCase() !== "trasferimento"
+    );
     setCategoryId(firstForType?.id ?? "");
   };
 

@@ -107,8 +107,25 @@ export function InvestimentiClient() {
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetch("/api/investments/bootstrap", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((json: InvestmentsBootstrapResponse | null) => {
+            if (!cancelled && json && json.dbReady) {
+              applyData(json);
+            }
+          })
+          .catch(() => {
+            // ignore transient background poll error
+          });
+      }
+    }, 60_000);
+
     return () => {
       cancelled = true;
+      clearInterval(interval);
     };
   }, [applyData]);
 

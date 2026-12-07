@@ -111,7 +111,7 @@ alter table public.app_settings enable row level security;
 
 -- Dati iniziali generici (conti e categorie di base, nessun dato personale)
 insert into public.accounts (name, type, is_default) values
-  ('Conto bancario', 'bank', true),
+  ('Conto', 'bank', true),
   ('Contanti', 'cash', false)
 on conflict (name) do nothing;
 
@@ -125,7 +125,8 @@ insert into public.categories (name, type, color) values
   ('Sport', 'expense', '#14b8a6'),
   ('Shopping', 'expense', '#8b5cf6'),
   ('Altro', 'expense', '#64748b'),
-  ('Lavoro', 'income', '#10b981'),
+  ('Osteria', 'income', '#10b981'),
+  ('Lavoro', 'income', '#14b8a6'),
   ('Regali', 'income', '#3b82f6'),
   ('Altro', 'income', '#64748b')
 on conflict (name, type) do nothing;

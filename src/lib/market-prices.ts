@@ -5,7 +5,7 @@ interface CachedPrice {
   fetchedAt: number;
 }
 
-const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minuti
+const CACHE_TTL_MS = 60 * 1000; // 1 minuto per prezzi in tempo reale
 const priceCache = new Map<string, CachedPrice>();
 
 /**
