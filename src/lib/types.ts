@@ -1,6 +1,7 @@
 export type AccountType = "bank" | "cash" | "card" | "other";
 export type TransactionType = "expense" | "income";
 export type RecurringFrequency = "weekly" | "biweekly" | "monthly" | "yearly";
+export type PeriodMode = "day" | "week" | "month" | "year" | "all";
 
 export interface Account {
   id: string;
@@ -40,6 +41,10 @@ export interface RecurringRule {
   account_id: string | null;
   category_id: string | null;
   frequency: RecurringFrequency;
+  /**
+   * Per 'monthly' e 'yearly': giorno del mese (1..31).
+   * Per 'weekly' e 'biweekly': giorno della settimana ISO (1=Lunedi .. 7=Domenica).
+   */
   day_of_month: number | null;
   next_run_date: string;
   active: boolean;
@@ -53,65 +58,4 @@ export interface ExpensesBootstrapResponse {
   transactions: Transaction[];
   recurringRules: RecurringRule[];
   monthlyBudget: number;
-}
-
-export type AssetType = "etf" | "stock" | "bond" | "crypto" | "other";
-export type PacFrequency = "weekly" | "twice_monthly" | "monthly" | "quarterly";
-
-export interface InvestmentPosition {
-  id: string;
-  name: string;
-  ticker: string;
-  isin: string;
-  asset_type: AssetType;
-  shares: number;
-  avg_price: number;
-  manual_price: number | null;
-  currency: string;
-  has_pac: boolean;
-  pac_amount: number | null;
-  pac_frequency: PacFrequency | null;
-  pac_next_date: string | null;
-  color: string;
-  notes: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface EnrichedPosition extends InvestmentPosition {
-  current_price: number;
-  price_source: "live" | "manual" | "avg";
-  invested_value: number;
-  market_value: number;
-  profit_loss: number;
-  profit_loss_pct: number;
-  monthly_pac_equivalent: number;
-}
-
-export interface InvestmentContribution {
-  id: string;
-  position_id: string;
-  date: string;
-  amount: number;
-  shares: number;
-  price_per_share: number;
-  notes: string;
-  created_at: string;
-}
-
-export interface InvestmentsBootstrapResponse {
-  dbReady: boolean;
-  positions: EnrichedPosition[];
-  contributions: InvestmentContribution[];
-  trCashBalance: number;
-  realizedPnl: number;
-  summary: {
-    totalMarketValue: number;
-    totalInvested: number;
-    openProfitLoss: number;
-    totalProfitLoss: number;
-    totalProfitLossPct: number;
-    monthlyPacTotal: number;
-    activePacCount: number;
-  };
 }

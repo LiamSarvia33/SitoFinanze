@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import {
+  computeNextRunDate,
+  computeUpcomingDateFromSchedule,
+} from "@/lib/auto-recurring";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import type { RecurringFrequency } from "@/lib/types";
 
@@ -13,15 +17,20 @@ const VALID_FREQ = new Set<RecurringFrequency>([
   "yearly",
 ]);
 
-function advanceDate(isoDate: string, frequency: RecurringFrequency): string {
-  const [y, m, d] = isoDate.split("-").map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d));
-  if (frequency === "weekly") date.setUTCDate(date.getUTCDate() + 7);
-  else if (frequency === "biweekly") date.setUTCDate(date.getUTCDate() + 14);
-  else if (frequency === "monthly") date.setUTCMonth(date.getUTCMonth() + 1);
-  else if (frequency === "yearly") date.setUTCFullYear(date.getUTCFullYear() + 1);
+async function resolveSectionCategoryId(
+  section: "subscription" | "investment"
+): Promise<string | null> {
+  const supabase = getSupabaseAdmin();
+  const catName = section === "investment" ? "Investimenti" : "Abbonamenti";
+  const color = section === "investment" ? "#10b981" : "#6366f1";
 
-  return date.toISOString().slice(0, 10);
+  const { data } = await supabase
+    .from("categories")
+    .upsert({ name: catName, type: "expense", color }, { onConflict: "name,type" })
+    .select("id")
+    .single();
+
+  return data?.id ?? null;
 }
 
 export async function POST(request: NextRequest) {
@@ -35,26 +44,35 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as {
       name?: unknown;
-      type?: unknown;
       amount?: unknown;
       account_id?: unknown;
       category_id?: unknown;
+      section?: unknown;
       frequency?: unknown;
+      day_of_month?: unknown;
       next_run_date?: unknown;
     };
 
-    const name = typeof body.name === "string" ? body.name.trim().slice(0, 80) : "";
-    const type = body.type === "income" ? "income" : "expense";
+    const name =
+      typeof body.name === "string" ? body.name.trim().slice(0, 80) : "";
     const amount = Number(body.amount);
-    const frequency =
+    const frequency: RecurringFrequency =
       typeof body.frequency === "string" &&
       VALID_FREQ.has(body.frequency as RecurringFrequency)
         ? (body.frequency as RecurringFrequency)
         : "monthly";
+
+    const maxDay =
+      frequency === "weekly" || frequency === "biweekly" ? 7 : 31;
+    const rawDay = Number(body.day_of_month);
+    const daySetting =
+      Number.isInteger(rawDay) && rawDay >= 1 && rawDay <= maxDay ? rawDay : 1;
+
     const nextRunDate =
-      typeof body.next_run_date === "string" && ISO_DATE_RE.test(body.next_run_date)
+      typeof body.next_run_date === "string" &&
+      ISO_DATE_RE.test(body.next_run_date)
         ? body.next_run_date
-        : new Date().toISOString().slice(0, 10);
+        : computeUpcomingDateFromSchedule(frequency, daySetting);
 
     if (!name || !Number.isFinite(amount) || amount <= 0) {
       return NextResponse.json(
@@ -63,24 +81,29 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const dayOfMonth = Number(nextRunDate.split("-")[2]) || 1;
+    let categoryId =
+      typeof body.category_id === "string" && UUID_RE.test(body.category_id)
+        ? body.category_id
+        : null;
+
+    if (body.section === "investment" || body.section === "subscription") {
+      categoryId = await resolveSectionCategoryId(body.section);
+    }
+
     const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from("recurring_rules")
       .insert({
         name,
-        type,
+        type: "expense",
         amount: Math.round(amount * 100) / 100,
         account_id:
-          typeof body.account_id === "string" && body.account_id
+          typeof body.account_id === "string" && UUID_RE.test(body.account_id)
             ? body.account_id
             : null,
-        category_id:
-          typeof body.category_id === "string" && body.category_id
-            ? body.category_id
-            : null,
+        category_id: categoryId,
         frequency,
-        day_of_month: dayOfMonth,
+        day_of_month: daySetting,
         next_run_date: nextRunDate,
         active: true,
       })
@@ -112,6 +135,14 @@ export async function PATCH(request: NextRequest) {
     const body = (await request.json()) as {
       id?: unknown;
       action?: unknown;
+      name?: unknown;
+      amount?: unknown;
+      account_id?: unknown;
+      category_id?: unknown;
+      section?: unknown;
+      frequency?: unknown;
+      day_of_month?: unknown;
+      next_run_date?: unknown;
       active?: unknown;
     };
 
@@ -122,7 +153,7 @@ export async function PATCH(request: NextRequest) {
 
     const supabase = getSupabaseAdmin();
 
-    // Registra la spesa ricorrente oggi e avanza next_run_date
+    // Azione 1-click: registra subito il movimento oggi e avanza next_run_date
     if (body.action === "log_now") {
       const { data: rule, error: fetchErr } = await supabase
         .from("recurring_rules")
@@ -131,7 +162,10 @@ export async function PATCH(request: NextRequest) {
         .single();
 
       if (fetchErr || !rule) {
-        return NextResponse.json({ error: "Regola non trovata." }, { status: 404 });
+        return NextResponse.json(
+          { error: "Abbonamento non trovato." },
+          { status: 404 }
+        );
       }
 
       const txDate = new Date().toISOString().slice(0, 10);
@@ -153,9 +187,10 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: txErr.message }, { status: 500 });
       }
 
-      const nextDate = advanceDate(
+      const nextDate = computeNextRunDate(
         rule.next_run_date,
-        rule.frequency as RecurringFrequency
+        rule.frequency as RecurringFrequency,
+        rule.day_of_month
       );
       const { data: updatedRule, error: updErr } = await supabase
         .from("recurring_rules")
@@ -174,9 +209,69 @@ export async function PATCH(request: NextRequest) {
       });
     }
 
+    // Modifica completa di un abbonamento/investimento ricorrente
+    const updates: Record<string, unknown> = {};
+
+    if (typeof body.name === "string" && body.name.trim()) {
+      updates.name = body.name.trim().slice(0, 80);
+    }
+    if (body.amount !== undefined) {
+      const amt = Number(body.amount);
+      if (!Number.isFinite(amt) || amt <= 0) {
+        return NextResponse.json({ error: "Importo non valido." }, { status: 400 });
+      }
+      updates.amount = Math.round(amt * 100) / 100;
+    }
+    if (body.account_id !== undefined) {
+      updates.account_id =
+        typeof body.account_id === "string" && UUID_RE.test(body.account_id)
+          ? body.account_id
+          : null;
+    }
+    if (body.section === "investment" || body.section === "subscription") {
+      updates.category_id = await resolveSectionCategoryId(body.section);
+    } else if (
+      typeof body.category_id === "string" &&
+      UUID_RE.test(body.category_id)
+    ) {
+      updates.category_id = body.category_id;
+    }
+
+    let nextFreq: RecurringFrequency | null = null;
+    if (
+      typeof body.frequency === "string" &&
+      VALID_FREQ.has(body.frequency as RecurringFrequency)
+    ) {
+      nextFreq = body.frequency as RecurringFrequency;
+      updates.frequency = nextFreq;
+    }
+
+    if (body.day_of_month !== undefined) {
+      const rawDay = Number(body.day_of_month);
+      if (Number.isInteger(rawDay) && rawDay >= 1 && rawDay <= 31) {
+        updates.day_of_month = rawDay;
+      }
+    }
+
+    if (
+      typeof body.next_run_date === "string" &&
+      ISO_DATE_RE.test(body.next_run_date)
+    ) {
+      updates.next_run_date = body.next_run_date;
+    } else if (nextFreq && typeof updates.day_of_month === "number") {
+      updates.next_run_date = computeUpcomingDateFromSchedule(
+        nextFreq,
+        updates.day_of_month
+      );
+    }
+
+    if (typeof body.active === "boolean") {
+      updates.active = body.active;
+    }
+
     const { data, error } = await supabase
       .from("recurring_rules")
-      .update({ active: Boolean(body.active) })
+      .update(updates)
       .eq("id", id)
       .select("*")
       .single();

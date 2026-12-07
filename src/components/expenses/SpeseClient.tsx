@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
+  ArrowLeftRight,
   ChevronLeft,
   ChevronRight,
   Download,
-  Play,
   Plus,
   Repeat,
   Search,
@@ -24,34 +24,34 @@ import {
   type MonthlyTrendPoint,
 } from "@/components/expenses/MonthlyTrendChart";
 import { QuickAddModal } from "@/components/expenses/QuickAddModal";
+import { TransferModal } from "@/components/expenses/TransferModal";
 import { exportTransactionsToCsv } from "@/lib/csv-monefy";
 import {
   formatDateIT,
   formatEUR,
-  formatMonthLabel,
-  getCurrentMonthKey,
+  getPeriodRange,
   getRecentMonthKeys,
   getTodayISO,
-  shiftMonthKey,
+  shiftPeriodAnchor,
 } from "@/lib/format";
 import type {
   Account,
   Category,
   ExpensesBootstrapResponse,
-  RecurringFrequency,
-  RecurringRule,
+  PeriodMode,
   Transaction,
   TransactionType,
 } from "@/lib/types";
 
-type ActiveTab = "transactions" | "recurring" | "categories";
+type ActiveTab = "transactions" | "categories";
 
-const FREQ_LABELS: Record<RecurringFrequency, string> = {
-  weekly: "Settimanale",
-  biweekly: "Ogni 2 settimane",
-  monthly: "Mensile",
-  yearly: "Annuale",
-};
+const PERIOD_MODES: { id: PeriodMode; label: string }[] = [
+  { id: "day", label: "Giorno" },
+  { id: "week", label: "Settimana" },
+  { id: "month", label: "Mese" },
+  { id: "year", label: "Anno" },
+  { id: "all", label: "Totale" },
+];
 
 const COLOR_SWATCHES = [
   "#10b981",
@@ -68,6 +68,7 @@ const COLOR_SWATCHES = [
 export function SpeseClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const todayISO = getTodayISO();
 
   const [loading, setLoading] = useState(true);
   const [dbReady, setDbReady] = useState(true);
@@ -76,17 +77,17 @@ export function SpeseClient() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [recurringRules, setRecurringRules] = useState<RecurringRule[]>([]);
   const [monthlyBudget, setMonthlyBudget] = useState<number>(0);
 
-  const [monthKey, setMonthKey] = useState<string>(getCurrentMonthKey());
-  const [showAllTime, setShowAllTime] = useState(false);
+  const [periodMode, setPeriodMode] = useState<PeriodMode>("month");
+  const [anchorISO, setAnchorISO] = useState<string>(todayISO);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<ActiveTab>("transactions");
 
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [showCsvImport, setShowCsvImport] = useState(false);
+  const [showTransfer, setShowTransfer] = useState(false);
 
   // Form states for new category
   const [newCatName, setNewCatName] = useState("");
@@ -98,37 +99,13 @@ export function SpeseClient() {
   const [budgetInput, setBudgetInput] = useState("");
   const [budgetSaved, setBudgetSaved] = useState(false);
 
-  // Form states for new recurring rule
-  const [recName, setRecName] = useState("");
-  const [recAmount, setRecAmount] = useState("");
-  const [recFreq, setRecFreq] = useState<RecurringFrequency>("monthly");
-  const [recAccountId, setRecAccountId] = useState("");
-  const [recCategoryId, setRecCategoryId] = useState("");
-  const [recNextDate, setRecNextDate] = useState(getTodayISO());
-
   const applyBootstrapData = useCallback((data: ExpensesBootstrapResponse) => {
     setDbReady(data.dbReady);
     setAccounts(data.accounts);
     setCategories(data.categories);
     setTransactions(data.transactions);
-    setRecurringRules(data.recurringRules);
     setMonthlyBudget(data.monthlyBudget);
     setBudgetInput(data.monthlyBudget > 0 ? String(data.monthlyBudget) : "");
-
-    if (data.accounts.length > 0) {
-      setRecAccountId(
-        (prev) =>
-          prev ||
-          data.accounts.find((a) => a.is_default)?.id ||
-          data.accounts[0].id
-      );
-    }
-    if (data.categories.length > 0) {
-      const expCat = data.categories.find((c) => c.type === "expense");
-      if (expCat) {
-        setRecCategoryId((prev) => prev || expCat.id);
-      }
-    }
   }, []);
 
   const refreshData = useCallback(async () => {
@@ -196,20 +173,33 @@ export function SpeseClient() {
     () => new Map(categories.map((c) => [c.id, c])),
     [categories]
   );
+  const transferCatIds = useMemo(
+    () =>
+      new Set(
+        categories
+          .filter((c) => c.name.toLowerCase() === "trasferimento")
+          .map((c) => c.id)
+      ),
+    [categories]
+  );
 
-  // Transazioni filtrate per periodo e conto (esclude movimenti futuri programmati)
-  const todayISO = getTodayISO();
+  const periodRange = useMemo(
+    () => getPeriodRange(periodMode, anchorISO),
+    [periodMode, anchorISO]
+  );
 
+  // Transazioni filtrate per periodo (Giorno/Settimana/Mese/Anno/Totale) e conto
   const scopedTransactions = useMemo(() => {
     return transactions.filter((tx) => {
       if (tx.date > todayISO) return false;
-      if (!showAllTime && !tx.date.startsWith(monthKey)) return false;
+      if (periodRange.start && tx.date < periodRange.start) return false;
+      if (periodRange.end && tx.date > periodRange.end) return false;
       if (selectedAccountId !== "all" && tx.account_id !== selectedAccountId) {
         return false;
       }
       return true;
     });
-  }, [transactions, todayISO, showAllTime, monthKey, selectedAccountId]);
+  }, [transactions, todayISO, periodRange, selectedAccountId]);
 
   const visibleTransactions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -228,16 +218,6 @@ export function SpeseClient() {
       );
     });
   }, [scopedTransactions, searchQuery, categoryById, accountById]);
-
-  const transferCatIds = useMemo(
-    () =>
-      new Set(
-        categories
-          .filter((c) => c.name.toLowerCase() === "trasferimento")
-          .map((c) => c.id)
-      ),
-    [categories]
-  );
 
   const totals = useMemo(() => {
     let expense = 0;
@@ -270,15 +250,16 @@ export function SpeseClient() {
           color: cat?.color ?? "#64748b",
           total: tx.amount,
           count: 1,
-          budget: cat?.monthly_budget ?? null,
+          budget: periodMode === "month" ? (cat?.monthly_budget ?? null) : null,
         });
       }
     }
     return Array.from(map.values()).sort((a, b) => b.total - a.total);
-  }, [scopedTransactions, categoryById, transferCatIds]);
+  }, [scopedTransactions, categoryById, transferCatIds, periodMode]);
 
   const monthlyTrend: MonthlyTrendPoint[] = useMemo(() => {
-    const keys = getRecentMonthKeys(monthKey, 6);
+    const anchorMonth = anchorISO.slice(0, 7);
+    const keys = getRecentMonthKeys(anchorMonth, 6);
     const byMonth = new Map<string, { income: number; expense: number }>();
     for (const k of keys) byMonth.set(k, { income: 0, expense: 0 });
 
@@ -308,7 +289,7 @@ export function SpeseClient() {
         expense: bucket.expense,
       };
     });
-  }, [transactions, todayISO, monthKey, selectedAccountId, transferCatIds]);
+  }, [transactions, todayISO, anchorISO, selectedAccountId, transferCatIds]);
 
   const handleDeleteTx = async (id: string) => {
     const prev = transactions;
@@ -332,9 +313,7 @@ export function SpeseClient() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = showAllTime
-      ? "sitofinanze-spese-completo.csv"
-      : `sitofinanze-spese-${monthKey}.csv`;
+    a.download = `sitofinanze-${periodMode}-${anchorISO}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -350,7 +329,9 @@ export function SpeseClient() {
         name: newCatName.trim(),
         type: newCatType,
         color: newCatColor,
-        monthly_budget: newCatBudget ? Number(newCatBudget.replace(",", ".")) : null,
+        monthly_budget: newCatBudget
+          ? Number(newCatBudget.replace(",", "."))
+          : null,
       }),
     });
     const data = (await res.json()) as { category?: Category; error?: string };
@@ -393,65 +374,14 @@ export function SpeseClient() {
     }
   };
 
-  const handleCreateRecurring = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const numeric = Number(recAmount.replace(",", "."));
-    if (!recName.trim() || !Number.isFinite(numeric) || numeric <= 0) return;
-
-    const res = await fetch("/api/expenses/recurring", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: recName.trim(),
-        type: "expense",
-        amount: numeric,
-        frequency: recFreq,
-        account_id: recAccountId || null,
-        category_id: recCategoryId || null,
-        next_run_date: recNextDate,
-      }),
-    });
-    const data = (await res.json()) as { rule?: RecurringRule; error?: string };
-    if (!res.ok || !data.rule) {
-      setError(data.error ?? "Errore nella creazione della spesa ricorrente.");
-      return;
-    }
-    setRecurringRules((prev) => [...prev, data.rule!]);
-    setRecName("");
-    setRecAmount("");
-  };
-
-  const handleLogRecurringNow = async (id: string) => {
-    const res = await fetch("/api/expenses/recurring", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, action: "log_now" }),
-    });
-    const data = (await res.json()) as {
-      transaction?: Transaction;
-      rule?: RecurringRule;
-    };
-    if (res.ok && data.transaction && data.rule) {
-      setTransactions((prev) => [data.transaction!, ...prev]);
-      setRecurringRules((prev) =>
-        prev.map((r) => (r.id === id ? data.rule! : r))
-      );
-    }
-  };
-
-  const handleDeleteRecurring = async (id: string) => {
-    const res = await fetch(`/api/expenses/recurring?id=${id}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
-      setRecurringRules((prev) => prev.filter((r) => r.id !== id));
-    }
-  };
-
   const budgetPct =
-    !showAllTime && monthlyBudget > 0
+    periodMode === "month" && monthlyBudget > 0
       ? Math.min(100, Math.round((totals.expense / monthlyBudget) * 100))
       : null;
+
+  const editableCategories = categories.filter(
+    (c) => c.name.toLowerCase() !== "trasferimento"
+  );
 
   return (
     <div className="stack-lg">
@@ -459,11 +389,23 @@ export function SpeseClient() {
         <div>
           <h1 className="page-title">Spese &amp; Entrate</h1>
           <p className="page-subtitle">
-            Monitora uscite, entrate, conti e categorie di spesa.
+            Analisi giorno, settimana, mese, anno e totale su Conto e Contanti.
           </p>
         </div>
 
         <div className="header-actions">
+          {accounts.length >= 2 ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setShowTransfer(true)}
+              disabled={!dbReady}
+            >
+              <ArrowLeftRight size={15} />
+              <span>Trasferisci</span>
+            </button>
+          ) : null}
+
           <button
             type="button"
             className="btn btn-secondary"
@@ -517,62 +459,81 @@ export function SpeseClient() {
         </div>
       ) : null}
 
-      {/* Filtri Periodo & Conto */}
-      <div className="toolbar">
-        <div className="month-switcher">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => {
-              setShowAllTime(false);
-              setMonthKey((m) => shiftMonthKey(m, -1));
-            }}
-            aria-label="Mese precedente"
-          >
-            <ChevronLeft size={16} />
-          </button>
-          <span className="month-label">
-            {showAllTime ? "Tutto lo storico" : formatMonthLabel(monthKey)}
-          </span>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => {
-              setShowAllTime(false);
-              setMonthKey((m) => shiftMonthKey(m, 1));
-            }}
-            aria-label="Mese successivo"
-          >
-            <ChevronRight size={16} />
-          </button>
-          <button
-            type="button"
-            className={`chip ${showAllTime ? "active" : ""}`}
-            onClick={() => setShowAllTime((v) => !v)}
-          >
-            Tutto
-          </button>
+      {/* Selettore Granularità: Giorno / Settimana / Mese / Anno / Totale */}
+      <div className="stack-md">
+        <div className="toolbar">
+          <div className="chip-group" role="tablist" aria-label="Periodo">
+            {PERIOD_MODES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="tab"
+                aria-selected={periodMode === m.id}
+                className={`chip ${periodMode === m.id ? "active" : ""}`}
+                onClick={() => setPeriodMode(m.id)}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="chip-group">
+            <button
+              type="button"
+              className={`chip ${selectedAccountId === "all" ? "active" : ""}`}
+              onClick={() => setSelectedAccountId("all")}
+            >
+              Tutti i conti
+            </button>
+            {accounts.map((acc) => (
+              <button
+                key={acc.id}
+                type="button"
+                className={`chip ${selectedAccountId === acc.id ? "active" : ""}`}
+                onClick={() => setSelectedAccountId(acc.id)}
+              >
+                {acc.name}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="chip-group">
-          <button
-            type="button"
-            className={`chip ${selectedAccountId === "all" ? "active" : ""}`}
-            onClick={() => setSelectedAccountId("all")}
-          >
-            Tutti i conti
-          </button>
-          {accounts.map((acc) => (
+        {periodMode !== "all" ? (
+          <div className="month-switcher">
             <button
-              key={acc.id}
               type="button"
-              className={`chip ${selectedAccountId === acc.id ? "active" : ""}`}
-              onClick={() => setSelectedAccountId(acc.id)}
+              className="icon-btn"
+              onClick={() =>
+                setAnchorISO((prev) => shiftPeriodAnchor(periodMode, prev, -1))
+              }
+              aria-label="Periodo precedente"
             >
-              {acc.name}
+              <ChevronLeft size={16} />
             </button>
-          ))}
-        </div>
+            <span className="month-label" style={{ minWidth: 190 }}>
+              {periodRange.label}
+            </span>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() =>
+                setAnchorISO((prev) => shiftPeriodAnchor(periodMode, prev, 1))
+              }
+              aria-label="Periodo successivo"
+            >
+              <ChevronRight size={16} />
+            </button>
+            {anchorISO !== todayISO ? (
+              <button
+                type="button"
+                className="chip"
+                onClick={() => setAnchorISO(todayISO)}
+              >
+                Oggi
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {/* 3 KPI Cards */}
@@ -613,8 +574,7 @@ export function SpeseClient() {
           <p
             className="card-value num"
             style={{
-              color:
-                totals.net >= 0 ? "var(--positive)" : "var(--negative)",
+              color: totals.net >= 0 ? "var(--positive)" : "var(--negative)",
             }}
           >
             {totals.net >= 0 ? "+" : ""}
@@ -637,7 +597,7 @@ export function SpeseClient() {
         <MonthlyTrendChart data={monthlyTrend} />
       </section>
 
-      {/* Tabs: Movimenti / Ricorrenti / Categorie & Budget */}
+      {/* Tabs: Movimenti / Categorie & Budget */}
       <section className="card">
         <div className="tabs-bar">
           <button
@@ -649,17 +609,10 @@ export function SpeseClient() {
           </button>
           <button
             type="button"
-            className={`tab-btn ${activeTab === "recurring" ? "active" : ""}`}
-            onClick={() => setActiveTab("recurring")}
-          >
-            Ricorrenti ({recurringRules.length})
-          </button>
-          <button
-            type="button"
             className={`tab-btn ${activeTab === "categories" ? "active" : ""}`}
             onClick={() => setActiveTab("categories")}
           >
-            Categorie &amp; Budget
+            Categorie &amp; Budget ({editableCategories.length})
           </button>
         </div>
 
@@ -680,8 +633,7 @@ export function SpeseClient() {
               <p className="empty-state">Caricamento movimenti...</p>
             ) : visibleTransactions.length === 0 ? (
               <p className="empty-state">
-                Nessun movimento trovato. Usa il pulsante &quot;+&quot; o
-                importa il CSV di Monefy.
+                Nessun movimento registrato in questo periodo.
               </p>
             ) : (
               <ul className="tx-list">
@@ -750,94 +702,6 @@ export function SpeseClient() {
                     </li>
                   );
                 })}
-              </ul>
-            )}
-          </div>
-        ) : null}
-
-        {activeTab === "recurring" ? (
-          <div className="stack-md">
-            <form onSubmit={handleCreateRecurring} className="inline-form">
-              <input
-                type="text"
-                placeholder="Nome (es. Spotify, Google, Affitto)"
-                value={recName}
-                onChange={(e) => setRecName(e.target.value)}
-                required
-                className="input"
-              />
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="Importo €"
-                value={recAmount}
-                onChange={(e) => setRecAmount(e.target.value)}
-                required
-                className="input num"
-              />
-              <select
-                value={recFreq}
-                onChange={(e) =>
-                  setRecFreq(e.target.value as RecurringFrequency)
-                }
-                className="input"
-              >
-                <option value="monthly">Mensile</option>
-                <option value="weekly">Settimanale</option>
-                <option value="biweekly">Ogni 2 settimane</option>
-                <option value="yearly">Annuale</option>
-              </select>
-              <input
-                type="date"
-                value={recNextDate}
-                onChange={(e) => setRecNextDate(e.target.value)}
-                className="input"
-              />
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={!dbReady}
-              >
-                <Plus size={15} /> Aggiungi
-              </button>
-            </form>
-
-            {recurringRules.length === 0 ? (
-              <p className="empty-state">
-                Nessuna spesa ricorrente configurata (es. Spotify, abbonamenti).
-              </p>
-            ) : (
-              <ul className="tx-list">
-                {recurringRules.map((rule) => (
-                  <li key={rule.id} className="tx-row">
-                    <div className="tx-info">
-                      <div className="tx-title">{rule.name}</div>
-                      <div className="tx-meta">
-                        <span>{FREQ_LABELS[rule.frequency]}</span>
-                        <span>· Prossima: {formatDateIT(rule.next_run_date)}</span>
-                      </div>
-                    </div>
-                    <div className="tx-right">
-                      <strong className="num">{formatEUR(rule.amount)}</strong>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => handleLogRecurringNow(rule.id)}
-                        title="Registra questa spesa oggi"
-                      >
-                        <Play size={13} /> Registra
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn icon-btn-sm"
-                        onClick={() => handleDeleteRecurring(rule.id)}
-                        aria-label="Elimina regola ricorrente"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </li>
-                ))}
               </ul>
             )}
           </div>
@@ -922,7 +786,7 @@ export function SpeseClient() {
             </form>
 
             <ul className="tx-list">
-              {categories.map((cat) => (
+              {editableCategories.map((cat) => (
                 <li key={cat.id} className="tx-row">
                   <div className="tx-left">
                     <span
@@ -971,6 +835,14 @@ export function SpeseClient() {
         <CsvImportModal
           onClose={() => setShowCsvImport(false)}
           onImported={() => void refreshData()}
+        />
+      ) : null}
+
+      {showTransfer ? (
+        <TransferModal
+          accounts={accounts}
+          onClose={() => setShowTransfer(false)}
+          onCompleted={() => void refreshData()}
         />
       ) : null}
     </div>

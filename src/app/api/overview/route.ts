@@ -1,12 +1,18 @@
 import { connection, NextResponse } from "next/server";
-import { processDuePacs } from "@/lib/auto-pac";
+import { processDueRecurring } from "@/lib/auto-recurring";
 import { getCurrentMonthKey, getTodayISO } from "@/lib/format";
-import {
-  fetchMarketPrice,
-  getMonthlyPacEquivalent,
-} from "@/lib/market-prices";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
-import type { PacFrequency } from "@/lib/types";
+import type { RecurringFrequency } from "@/lib/types";
+
+function toMonthlyEquivalent(
+  amount: number,
+  frequency: RecurringFrequency
+): number {
+  if (frequency === "weekly") return amount * 4.333;
+  if (frequency === "biweekly") return amount * 2.167;
+  if (frequency === "yearly") return amount / 12;
+  return amount;
+}
 
 export async function GET() {
   await connection();
@@ -17,12 +23,13 @@ export async function GET() {
 
   try {
     const supabase = getSupabaseAdmin();
-    await processDuePacs(supabase);
+    await processDueRecurring(supabase);
+
     const monthKey = getCurrentMonthKey();
     const monthStart = `${monthKey}-01`;
     const todayISO = getTodayISO();
 
-    const [allTxRes, accRes, catRes, posRes, settingsRes] = await Promise.all([
+    const [allTxRes, accRes, catRes, recRes, budgetRes] = await Promise.all([
       supabase
         .from("transactions")
         .select("id, date, type, amount, account_id, category_id, description")
@@ -36,21 +43,26 @@ export async function GET() {
         .order("is_default", { ascending: false })
         .order("name"),
       supabase.from("categories").select("id, name, color"),
-      supabase.from("investment_positions").select("*"),
+      supabase
+        .from("recurring_rules")
+        .select("*")
+        .eq("active", true)
+        .order("next_run_date", { ascending: true }),
       supabase
         .from("app_settings")
-        .select("key, value")
-        .in("key", ["tr_cash_balance", "monthly_budget", "tr_realized_pnl"]),
+        .select("value")
+        .eq("key", "monthly_budget")
+        .maybeSingle(),
     ]);
 
-    if (allTxRes.error || accRes.error || catRes.error || posRes.error) {
+    if (allTxRes.error || accRes.error || catRes.error || recRes.error) {
       return NextResponse.json(
         {
           error:
             allTxRes.error?.message ??
             accRes.error?.message ??
             catRes.error?.message ??
-            posRes.error?.message ??
+            recRes.error?.message ??
             "Errore panoramica",
         },
         { status: 500 }
@@ -84,7 +96,6 @@ export async function GET() {
     const monthTx: typeof allTx = [];
 
     for (const tx of allTx) {
-      // Aggiorna sempre il saldo del conto (inclusi trasferimenti!)
       if (tx.account_id && balanceByAccount.has(tx.account_id)) {
         const cur = balanceByAccount.get(tx.account_id) ?? 0;
         balanceByAccount.set(
@@ -93,7 +104,6 @@ export async function GET() {
         );
       }
 
-      // Metriche del mese corrente
       if (tx.date >= monthStart) {
         monthTx.push(tx);
         const isTransfer = Boolean(
@@ -136,62 +146,32 @@ export async function GET() {
       .sort((a, b) => b.total - a.total)
       .slice(0, 4);
 
-    const rawPositions = posRes.data ?? [];
-    const livePrices = await Promise.all(
-      rawPositions.map((p) =>
-        p.ticker ? fetchMarketPrice(String(p.ticker)) : Promise.resolve(null)
-      )
-    );
+    const budgetObj = budgetRes.data?.value as { amount?: unknown } | null;
+    const monthlyBudget =
+      typeof budgetObj?.amount === "number" ? budgetObj.amount : 0;
 
-    let portfolioValue = 0;
-    let portfolioInvested = 0;
-    let monthlyPacTotal = 0;
-
-    rawPositions.forEach((p, idx) => {
-      const shares = Number(p.shares ?? 0);
-      const avg = Number(p.avg_price ?? 0);
-      const manual =
-        p.manual_price !== null && p.manual_price !== undefined
-          ? Number(p.manual_price)
-          : null;
-      const price = livePrices[idx] ?? (manual && manual > 0 ? manual : avg);
-
-      portfolioInvested += shares * avg;
-      portfolioValue += shares * price;
-
-      if (p.has_pac) {
-        monthlyPacTotal += getMonthlyPacEquivalent(
-          p.pac_amount !== null ? Number(p.pac_amount) : null,
-          (p.pac_frequency as PacFrequency) ?? null
-        );
-      }
+    const activeRules = (recRes.data ?? []).map((r) => {
+      const cat = r.category_id ? catById.get(r.category_id) : null;
+      const isInvestment =
+        (cat?.name ?? "").toLowerCase().includes("investiment") ||
+        String(r.name).toLowerCase().includes("trade republic");
+      return {
+        id: r.id,
+        name: r.name,
+        amount: Number(r.amount),
+        frequency: r.frequency as RecurringFrequency,
+        next_run_date: r.next_run_date,
+        section: isInvestment ? ("investment" as const) : ("subscription" as const),
+      };
     });
 
-    let trCashBalance = 0;
-    let monthlyBudget = 0;
-    let realizedPnl = 0;
-    for (const s of settingsRes.data ?? []) {
-      const val = s.value as { amount?: unknown } | null;
-      if (s.key === "tr_cash_balance" && typeof val?.amount === "number") {
-        trCashBalance = val.amount;
-      }
-      if (s.key === "monthly_budget" && typeof val?.amount === "number") {
-        monthlyBudget = val.amount;
-      }
-      if (s.key === "tr_realized_pnl" && typeof val?.amount === "number") {
-        realizedPnl = val.amount;
-      }
-    }
-
-    portfolioValue = Math.round(portfolioValue * 100) / 100;
-    portfolioInvested = Math.round(portfolioInvested * 100) / 100;
-    const portfolioPnL =
-      Math.round((portfolioValue - portfolioInvested + realizedPnl) * 100) / 100;
-    const effectiveInvested = Math.max(0, portfolioInvested - realizedPnl);
-    const portfolioPnLPct =
-      effectiveInvested > 0
-        ? Math.round((portfolioPnL / effectiveInvested) * 10000) / 100
-        : 0;
+    const recurringMonthlyTotal =
+      Math.round(
+        activeRules.reduce(
+          (sum, r) => sum + toMonthlyEquivalent(r.amount, r.frequency),
+          0
+        ) * 100
+      ) / 100;
 
     const recentTransactions = monthTx.slice(0, 5).map((tx) => {
       const cat = tx.category_id ? catById.get(tx.category_id) : null;
@@ -221,14 +201,10 @@ export async function GET() {
         topCategories,
         recentTransactions,
       },
-      investments: {
-        portfolioValue,
-        portfolioInvested,
-        portfolioPnL,
-        portfolioPnLPct,
-        trCashBalance,
-        monthlyPacTotal: Math.round(monthlyPacTotal * 100) / 100,
-        positionsCount: rawPositions.length,
+      recurring: {
+        monthlyTotal: recurringMonthlyTotal,
+        activeCount: activeRules.length,
+        upcoming: activeRules.slice(0, 4),
       },
     });
   } catch (err) {

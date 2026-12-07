@@ -10,7 +10,7 @@ import {
   Pencil,
   Plus,
   Receipt,
-  TrendingUp,
+  Repeat,
   Wallet,
 } from "lucide-react";
 import { TransferModal } from "@/components/expenses/TransferModal";
@@ -46,14 +46,16 @@ interface OverviewResponse {
       categoryColor: string;
     }[];
   };
-  investments?: {
-    portfolioValue: number;
-    portfolioInvested: number;
-    portfolioPnL: number;
-    portfolioPnLPct: number;
-    trCashBalance: number;
-    monthlyPacTotal: number;
-    positionsCount: number;
+  recurring?: {
+    monthlyTotal: number;
+    activeCount: number;
+    upcoming: {
+      id: string;
+      name: string;
+      amount: number;
+      next_run_date: string;
+      section: "subscription" | "investment";
+    }[];
   };
 }
 
@@ -119,8 +121,7 @@ export function OverviewClient() {
   const dbReady = data?.dbReady ?? true;
   const bal = data?.balances;
   const exp = data?.expenses;
-  const inv = data?.investments;
-  const pnlPositive = (inv?.portfolioPnL ?? 0) >= 0;
+  const rec = data?.recurring;
   const accountsList = bal?.accounts ?? [];
 
   return (
@@ -130,8 +131,8 @@ export function OverviewClient() {
           <h1 className="page-title">Panoramica</h1>
           <p className="page-subtitle">
             {data?.monthKey
-              ? `${formatMonthLabel(data.monthKey)} · Saldo, spese e portafoglio PAC`
-              : "Riepilogo di saldo, spese e investimenti."}
+              ? `${formatMonthLabel(data.monthKey)} · Saldo, spese e abbonamenti`
+              : "Riepilogo di saldo, spese e abbonamenti."}
           </p>
         </div>
 
@@ -192,7 +193,7 @@ export function OverviewClient() {
         </div>
 
         {accountsList.length > 0 ? (
-          <div className="grid-3">
+          <div className="grid-2">
             {accountsList.map((acc) => {
               const isEditing = editingAccId === acc.id;
               return (
@@ -221,7 +222,11 @@ export function OverviewClient() {
                           value={editingValue}
                           onChange={(e) => setEditingValue(e.target.value)}
                           className="input num"
-                          style={{ height: 32, padding: "0 8px", fontSize: "0.85rem" }}
+                          style={{
+                            height: 32,
+                            padding: "0 8px",
+                            fontSize: "0.85rem",
+                          }}
                           autoFocus
                         />
                         <button
@@ -261,7 +266,7 @@ export function OverviewClient() {
         ) : null}
       </section>
 
-      <section className="grid-3" aria-label="Indicatori principali">
+      <section className="grid-3" aria-label="Indicatori del mese">
         <article className="card">
           <p className="card-label">Spese del mese</p>
           <p className="card-value num">
@@ -287,27 +292,15 @@ export function OverviewClient() {
           ) : null}
         </article>
 
-        <article className="card">
-          <p className="card-label">Portafoglio PAC (Trade Republic)</p>
+        <Link href="/abbonamenti" className="card" style={{ display: "block" }}>
+          <p className="card-label">Abbonamenti &amp; Ricorrenti / mese</p>
           <p className="card-value num">
-            {loading ? "—" : formatEUR(inv?.portfolioValue ?? 0)}
+            {loading ? "—" : formatEUR(rec?.monthlyTotal ?? 0)}
           </p>
-          {inv && inv.positionsCount > 0 ? (
-            <p
-              className="budget-hint num"
-              style={{
-                color: pnlPositive ? "var(--positive)" : "var(--negative)",
-                fontWeight: 600,
-              }}
-            >
-              {pnlPositive ? "+" : ""}
-              {formatEUR(inv.portfolioPnL)} ({pnlPositive ? "+" : ""}
-              {inv.portfolioPnLPct.toFixed(2)}%)
-            </p>
-          ) : (
-            <p className="budget-hint">Nessun ETF ancora inserito</p>
-          )}
-        </article>
+          <p className="budget-hint">
+            {rec?.activeCount ?? 0} addebiti attivi → Gestisci
+          </p>
+        </Link>
       </section>
 
       <section className="grid-2">
@@ -367,11 +360,11 @@ export function OverviewClient() {
         <div className="card">
           <div className="section-head">
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <TrendingUp size={17} />
+              <Repeat size={17} />
               <h2 className="section-title">Ultimi movimenti</h2>
             </div>
-            <Link href="/investimenti" className="chip">
-              Investimenti <ArrowRight size={13} />
+            <Link href="/abbonamenti" className="chip">
+              Abbonamenti <ArrowRight size={13} />
             </Link>
           </div>
 

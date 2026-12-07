@@ -9,8 +9,9 @@ import {
   Moon,
   Plus,
   Receipt,
+  Repeat,
   Sun,
-  TrendingUp,
+  Wallet,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTheme } from "@/components/ThemeProvider";
@@ -18,7 +19,7 @@ import { useTheme } from "@/components/ThemeProvider";
 const NAV_ITEMS = [
   { href: "/", label: "Panoramica", icon: LayoutGrid },
   { href: "/spese", label: "Spese", icon: Receipt },
-  { href: "/investimenti", label: "Investimenti", icon: TrendingUp },
+  { href: "/abbonamenti", label: "Abbonamenti", icon: Repeat },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -46,7 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="topbar-inner">
           <Link href="/" className="brand" aria-label="SitoFinanze Home">
             <span className="brand-mark" aria-hidden="true">
-              <TrendingUp size={15} strokeWidth={2.2} />
+              <Wallet size={15} strokeWidth={2.2} />
             </span>
             <span>SitoFinanze</span>
           </Link>
@@ -133,11 +134,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
 
         <Link
-          href="/investimenti"
-          className={`bottom-nav-item ${pathname.startsWith("/investimenti") ? "active" : ""}`}
+          href="/abbonamenti"
+          className={`bottom-nav-item ${pathname.startsWith("/abbonamenti") ? "active" : ""}`}
         >
-          <TrendingUp size={20} />
-          <span>Investimenti</span>
+          <Repeat size={20} />
+          <span>Abbonamenti</span>
         </Link>
       </nav>
     </div>

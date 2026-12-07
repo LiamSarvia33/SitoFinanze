@@ -1,4 +1,5 @@
 import { connection, NextResponse } from "next/server";
+import { processDueRecurring } from "@/lib/auto-recurring";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 
 export async function GET() {
@@ -16,6 +17,7 @@ export async function GET() {
 
   try {
     const supabase = getSupabaseAdmin();
+    await processDueRecurring(supabase);
 
     const [accountsRes, categoriesRes, txRes, recurringRes, settingRes] =
       await Promise.all([
