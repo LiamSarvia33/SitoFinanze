@@ -4,7 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { SpeseClient } from "@/components/expenses/SpeseClient";
 
 export const metadata: Metadata = {
-  title: "Spese · SitoFinanze",
+  title: "Spese · FinancIO",
   description: "Gestione spese, entrate, categorie, budget e import CSV Monefy.",
 };
 

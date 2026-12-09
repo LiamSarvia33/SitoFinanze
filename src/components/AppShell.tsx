@@ -45,11 +45,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-inner">
-          <Link href="/" className="brand" aria-label="SitoFinanze Home">
+          <Link href="/" className="brand" aria-label="FinancIO Home">
             <span className="brand-mark" aria-hidden="true">
               <Wallet size={15} strokeWidth={2.2} />
             </span>
-            <span>SitoFinanze</span>
+            <span>FinancIO</span>
           </Link>
 
           <nav className="nav-desktop" aria-label="Navigazione principale">

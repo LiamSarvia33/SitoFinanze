@@ -16,13 +16,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SitoFinanze",
+  title: "FinancIO",
   description:
-    "Dashboard personale minimale per tracciare spese, entrate e piani di accumulo.",
+    "Dashboard personale minimale per tracciare spese, entrate e abbonamenti.",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "SitoFinanze",
+    title: "FinancIO",
   },
 };
 

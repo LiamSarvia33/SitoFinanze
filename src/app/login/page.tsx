@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { LoginForm } from "@/components/LoginForm";
 
 export const metadata: Metadata = {
-  title: "Accedi · SitoFinanze",
-  description: "Accesso protetto alla dashboard personale SitoFinanze.",
+  title: "Accedi · FinancIO",
+  description: "Accesso protetto alla dashboard personale FinancIO.",
 };
 
 export default function LoginPage() {

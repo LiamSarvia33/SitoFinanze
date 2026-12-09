@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "SitoFinanze",
-    short_name: "Finanze",
+    name: "FinancIO",
+    short_name: "FinancIO",
     description:
-      "Dashboard personale minimale per spese, entrate e piani di accumulo.",
+      "Dashboard personale minimale per spese, entrate e abbonamenti.",
     start_url: "/",
     display: "standalone",
     background_color: "#0a0a0b",

@@ -3,7 +3,7 @@ import { AppShell } from "@/components/AppShell";
 import { AbbonamentiClient } from "@/components/subscriptions/AbbonamentiClient";
 
 export const metadata: Metadata = {
-  title: "Abbonamenti · SitoFinanze",
+  title: "Abbonamenti · FinancIO",
   description:
     "Gestione abbonamenti e investimenti ricorrenti automatici su Conto e Contanti.",
 };

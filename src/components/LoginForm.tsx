@@ -58,7 +58,7 @@ export function LoginForm() {
         </div>
 
         <h1 id="login-heading" className="login-title">
-          SitoFinanze
+          FinancIO
         </h1>
         <p className="login-subtitle">
           Inserisci la tua password personale per accedere.
