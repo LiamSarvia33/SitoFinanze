@@ -35,6 +35,9 @@ const CATEGORY_IMAGE_MAP: Record<string, string> = {
   tabacchi: "/icons/categories/sigarette.png",
   trasporti: "/icons/categories/trasporti.png",
   trasporto: "/icons/categories/trasporti.png",
+  altro: "/icons/categories/altro.png",
+  lavoro: "/icons/categories/lavoro.png",
+  osteria: "/icons/categories/osteria.png",
 };
 
 interface Props {
