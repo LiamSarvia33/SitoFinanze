@@ -14,6 +14,7 @@ import {
   Trash2,
   Wallet,
 } from "lucide-react";
+import { CategoryIcon } from "@/components/CategoryIcon";
 import { TransferModal } from "@/components/expenses/TransferModal";
 import { formatDateIT, formatEUR, formatMonthLabel } from "@/lib/format";
 
@@ -360,9 +361,10 @@ export function OverviewClient() {
                   <li key={cat.name} className="category-bar-item">
                     <div className="category-bar-head">
                       <span className="category-bar-name">
-                        <span
-                          className="dot"
-                          style={{ backgroundColor: cat.color }}
+                        <CategoryIcon
+                          name={cat.name}
+                          color={cat.color}
+                          size={24}
                         />
                         {cat.name}
                       </span>
@@ -407,9 +409,10 @@ export function OverviewClient() {
               {exp.recentTransactions.map((tx) => (
                 <li key={tx.id} className="tx-row">
                   <div className="tx-left">
-                    <span
-                      className="tx-dot"
-                      style={{ backgroundColor: tx.categoryColor }}
+                    <CategoryIcon
+                      name={tx.categoryName}
+                      color={tx.categoryColor}
+                      size={30}
                     />
                     <div className="tx-info">
                       <div className="tx-title">

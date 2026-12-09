@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryIcon } from "@/components/CategoryIcon";
 import { formatEUR } from "@/lib/format";
 
 export interface CategoryBreakdownItem {
@@ -96,9 +97,10 @@ export function CategoryBreakdownChart({ items, totalSpent }: Props) {
           <div className="highlight-row">
             <span className="card-label">Spesa maggiore</span>
             <div className="highlight-val">
-              <span
-                className="dot"
-                style={{ backgroundColor: topCategory.color }}
+              <CategoryIcon
+                name={topCategory.name}
+                color={topCategory.color}
+                size={22}
               />
               <strong>{topCategory.name}</strong>
               <span className="num text-muted">
@@ -112,9 +114,10 @@ export function CategoryBreakdownChart({ items, totalSpent }: Props) {
             <div className="highlight-row">
               <span className="card-label">Spesa minore</span>
               <div className="highlight-val">
-                <span
-                  className="dot"
-                  style={{ backgroundColor: bottomCategory.color }}
+                <CategoryIcon
+                  name={bottomCategory.name}
+                  color={bottomCategory.color}
+                  size={22}
                 />
                 <strong>{bottomCategory.name}</strong>
                 <span className="num text-muted">
@@ -140,9 +143,10 @@ export function CategoryBreakdownChart({ items, totalSpent }: Props) {
             <li key={item.id} className="category-bar-item">
               <div className="category-bar-head">
                 <span className="category-bar-name">
-                  <span
-                    className="dot"
-                    style={{ backgroundColor: item.color }}
+                  <CategoryIcon
+                    name={item.name}
+                    color={item.color}
+                    size={24}
                   />
                   <span>{item.name}</span>
                   <span className="count-pill">{item.count}</span>

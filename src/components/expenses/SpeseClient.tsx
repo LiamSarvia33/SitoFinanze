@@ -17,6 +17,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { CategoryIcon } from "@/components/CategoryIcon";
 import {
   CategoryBreakdownChart,
   type CategoryBreakdownItem,
@@ -687,15 +688,15 @@ export function SpeseClient() {
                   return (
                     <li key={tx.id} className="tx-row">
                       <div className="tx-left">
-                        <span
-                          className="tx-dot"
-                          style={{
-                            backgroundColor:
-                              cat?.color ??
-                              (tx.type === "income"
-                                ? "var(--positive)"
-                                : "#64748b"),
-                          }}
+                        <CategoryIcon
+                          name={cat?.name ?? "Altro"}
+                          color={
+                            cat?.color ??
+                            (tx.type === "income"
+                              ? "#10b981"
+                              : "#64748b")
+                          }
+                          size={32}
                         />
                         <div className="tx-info">
                           <div className="tx-title">
@@ -898,9 +899,10 @@ export function SpeseClient() {
                             ) : (
                               <>
                                 <div className="tx-left">
-                                  <span
-                                    className="tx-dot"
-                                    style={{ backgroundColor: cat.color }}
+                                  <CategoryIcon
+                                    name={cat.name}
+                                    color={cat.color}
+                                    size={30}
                                   />
                                   <div>
                                     <div className="tx-title">{cat.name}</div>

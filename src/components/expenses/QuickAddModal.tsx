@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { X } from "lucide-react";
+import { CategoryIcon } from "@/components/CategoryIcon";
 import { getTodayISO } from "@/lib/format";
 import type { Account, Category, Transaction, TransactionType } from "@/lib/types";
 
@@ -175,10 +176,7 @@ export function QuickAddModal({
                     onClick={() => setCategoryId(cat.id)}
                     className={`chip ${categoryId === cat.id ? "active" : ""}`}
                   >
-                    <span
-                      className="dot"
-                      style={{ backgroundColor: cat.color }}
-                    />
+                    <CategoryIcon name={cat.name} color={cat.color} size={20} />
                     {cat.name}
                   </button>
                 ))}
