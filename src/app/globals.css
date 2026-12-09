@@ -806,8 +806,8 @@ textarea {
 }
 
 .trend-bar-expense {
-  background: var(--text);
-  opacity: 0.85;
+  background: var(--negative);
+  opacity: 0.9;
 }
 
 .trend-label {
@@ -1150,4 +1150,171 @@ textarea {
   color: var(--text-muted);
   font-weight: 500;
   background: var(--surface-subtle);
+}
+
+/* Smartphone & Mobile PWA Optimizations */
+html,
+body {
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+input,
+select {
+  touch-action: manipulation;
+}
+
+@media (max-width: 767px) {
+  /* Evita lo zoom automatico di iOS Safari sugli input */
+  .input,
+  select.input {
+    font-size: 16px;
+  }
+
+  .topbar-inner {
+    height: 54px;
+    padding: 0 14px;
+  }
+
+  .main-content {
+    padding: 16px 14px calc(92px + env(safe-area-inset-bottom));
+  }
+
+  .stack-lg {
+    gap: 14px;
+  }
+
+  .page-header {
+    gap: 10px;
+  }
+
+  .page-title {
+    font-size: 1.3rem;
+  }
+
+  .page-subtitle {
+    font-size: 0.84rem;
+  }
+
+  .header-actions {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .header-actions .btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 0.84rem;
+  }
+
+  .card {
+    padding: 16px;
+    border-radius: 14px;
+  }
+
+  .card-value {
+    font-size: 1.5rem;
+  }
+
+  .toolbar {
+    gap: 10px;
+  }
+
+  .chip-group {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .chip-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chip {
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+
+  /* Nel modal QuickAdd mantieni le chip avvolte per scegliere velocemente */
+  .modal-card .chip-group {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  .month-switcher {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .month-label {
+    flex: 1;
+    min-width: 0 !important;
+    font-size: 0.9rem;
+  }
+
+  .breakdown-layout {
+    justify-content: center;
+  }
+
+  .tx-row {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 0;
+  }
+
+  .tx-left {
+    flex: 1 1 60%;
+    min-width: 0;
+  }
+
+  .tx-title {
+    font-size: 0.88rem;
+  }
+
+  .tx-right {
+    margin-left: auto;
+    gap: 6px;
+  }
+
+  /* Bottom sheet nativo su smartphone */
+  .modal-backdrop {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .modal-card {
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 20px 20px 0 0;
+    border-bottom: none;
+    padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+  }
+
+  .modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .modal-actions .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .bottom-nav {
+    padding: 6px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .bottom-nav-fab {
+    width: 48px;
+    height: 48px;
+  }
 }

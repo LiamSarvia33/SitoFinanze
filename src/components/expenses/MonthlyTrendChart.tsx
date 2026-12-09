@@ -34,7 +34,7 @@ export function MonthlyTrendChart({ data }: Props) {
             Entrate
           </span>
           <span className="legend-item">
-            <span className="dot" style={{ backgroundColor: "var(--text)" }} />
+            <span className="dot" style={{ backgroundColor: "var(--negative)" }} />
             Uscite
           </span>
         </div>

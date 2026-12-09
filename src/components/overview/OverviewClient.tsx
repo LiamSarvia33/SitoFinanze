@@ -300,7 +300,7 @@ export function OverviewClient() {
       <section className="grid-3" aria-label="Indicatori del mese">
         <article className="card">
           <p className="card-label">Spese del mese</p>
-          <p className="card-value num">
+          <p className="card-value num" style={{ color: "var(--negative)" }}>
             {loading ? "—" : formatEUR(exp?.monthExpense ?? 0)}
           </p>
           {exp && exp.monthlyBudget > 0 ? (

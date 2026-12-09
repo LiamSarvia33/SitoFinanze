@@ -581,7 +581,9 @@ export function SpeseClient() {
       <section className="grid-3" aria-label="Riepilogo spese del periodo">
         <article className="card">
           <p className="card-label">Uscite</p>
-          <p className="card-value num">{formatEUR(totals.expense)}</p>
+          <p className="card-value num" style={{ color: "var(--negative)" }}>
+            {formatEUR(totals.expense)}
+          </p>
           {budgetPct !== null ? (
             <div style={{ marginTop: 10 }}>
               <div className="progress-track">
