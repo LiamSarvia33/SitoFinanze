@@ -40,11 +40,14 @@ export function CsvImportModal({ onClose, onImported }: Props) {
     }
   };
 
+  const [resultMsg, setResultMsg] = useState<string | null>(null);
+
   const handleConfirm = async () => {
     if (!parsed || parsed.rows.length === 0 || importing) return;
 
     setImporting(true);
     setError(null);
+    setResultMsg(null);
 
     try {
       const res = await fetch("/api/expenses/import", {
@@ -54,6 +57,7 @@ export function CsvImportModal({ onClose, onImported }: Props) {
       });
       const data = (await res.json()) as {
         imported?: number;
+        skippedDuplicates?: number;
         error?: string;
       };
       if (!res.ok) {
@@ -61,8 +65,13 @@ export function CsvImportModal({ onClose, onImported }: Props) {
         setImporting(false);
         return;
       }
+      const imported = data.imported ?? 0;
+      const dupes = data.skippedDuplicates ?? 0;
       onImported();
-      onClose();
+      setResultMsg(
+        `Importati ${imported} nuovi movimenti (${dupes} duplicati gia' presenti saltati).`
+      );
+      setImporting(false);
     } catch {
       setError("Errore di rete durante l'importazione.");
       setImporting(false);
@@ -181,23 +190,35 @@ export function CsvImportModal({ onClose, onImported }: Props) {
           </div>
         ) : null}
 
+        {resultMsg ? (
+          <div
+            className="banner banner-positive"
+            role="status"
+            style={{ marginTop: 14, marginBottom: 0 }}
+          >
+            <span>{resultMsg}</span>
+          </div>
+        ) : null}
+
         <div className="modal-actions" style={{ marginTop: 20 }}>
           <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Annulla
+            {resultMsg ? "Chiudi" : "Annulla"}
           </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!parsed || importing}
-            onClick={handleConfirm}
-            id="csv-import-confirm"
-          >
-            {importing
-              ? "Importazione in corso..."
-              : parsed
-                ? `Importa ${parsed.rows.length} movimenti`
-                : "Importa"}
-          </button>
+          {!resultMsg ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!parsed || importing}
+              onClick={handleConfirm}
+              id="csv-import-confirm"
+            >
+              {importing
+                ? "Importazione in corso..."
+                : parsed
+                  ? `Importa solo nuovi (${parsed.rows.length} nel file)`
+                  : "Importa"}
+            </button>
+          ) : null}
         </div>
       </div>
     </div>
