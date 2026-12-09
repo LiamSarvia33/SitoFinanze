@@ -378,6 +378,12 @@ export function SpeseClient() {
     if (!res.ok) {
       setTransactions(prev);
       setError("Impossibile eliminare il movimento.");
+      return;
+    }
+    const data = (await res.json()) as { deletedIds?: string[] };
+    if (data.deletedIds && data.deletedIds.length > 1) {
+      const removed = new Set(data.deletedIds);
+      setTransactions((list) => list.filter((t) => !removed.has(t.id)));
     }
   };
 

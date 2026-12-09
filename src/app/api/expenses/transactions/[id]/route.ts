@@ -111,11 +111,61 @@ export async function DELETE(
   }
 
   const supabase = getSupabaseAdmin();
-  const { error } = await supabase.from("transactions").delete().eq("id", id);
+
+  const { data: tx } = await supabase
+    .from("transactions")
+    .select("id, date, type, amount, description, category_id, created_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  const idsToDelete: string[] = [id];
+
+  // Se e' un trasferimento tra conti, elimina automaticamente anche la riga gemella
+  if (
+    tx &&
+    typeof tx.description === "string" &&
+    (tx.description.startsWith("Trasferimento →") ||
+      tx.description.startsWith("Trasferimento ←"))
+  ) {
+    const oppositeType = tx.type === "expense" ? "income" : "expense";
+    const oppositePrefix =
+      tx.type === "expense" ? "Trasferimento ←%" : "Trasferimento →%";
+
+    const { data: candidates } = await supabase
+      .from("transactions")
+      .select("id, created_at")
+      .eq("date", tx.date)
+      .eq("type", oppositeType)
+      .eq("amount", tx.amount)
+      .ilike("description", oppositePrefix)
+      .neq("id", id)
+      .limit(5);
+
+    if (candidates && candidates.length > 0) {
+      const targetTime = Date.parse(tx.created_at);
+      let best = candidates[0];
+      let bestDiff = Math.abs(Date.parse(best.created_at) - targetTime);
+      for (const c of candidates.slice(1)) {
+        const diff = Math.abs(Date.parse(c.created_at) - targetTime);
+        if (diff < bestDiff) {
+          best = c;
+          bestDiff = diff;
+        }
+      }
+      if (bestDiff <= 10_000) {
+        idsToDelete.push(best.id);
+      }
+    }
+  }
+
+  const { error } = await supabase
+    .from("transactions")
+    .delete()
+    .in("id", idsToDelete);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, deletedIds: idsToDelete });
 }
