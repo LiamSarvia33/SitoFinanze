@@ -1,6 +1,10 @@
 import { connection, NextResponse } from "next/server";
-import { processDueRecurring } from "@/lib/auto-recurring";
-import { getCurrentMonthKey, getTodayISO } from "@/lib/format";
+import { computeNextRunDate, processDueRecurring } from "@/lib/auto-recurring";
+import {
+  getCurrentMonthKey,
+  getTodayISO,
+  shiftMonthKey,
+} from "@/lib/format";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import type { RecurringFrequency } from "@/lib/types";
 
@@ -12,6 +16,12 @@ function toMonthlyEquivalent(
   if (frequency === "biweekly") return amount * 2.167;
   if (frequency === "yearly") return amount / 12;
   return amount;
+}
+
+function getMonthEndISO(monthKey: string): string {
+  const [y, m] = monthKey.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${monthKey}-${String(lastDay).padStart(2, "0")}`;
 }
 
 export async function GET() {
@@ -27,7 +37,17 @@ export async function GET() {
 
     const monthKey = getCurrentMonthKey();
     const monthStart = `${monthKey}-01`;
+    const monthEnd = getMonthEndISO(monthKey);
     const todayISO = getTodayISO();
+
+    // Stesso intervallo di giorni del mese precedente (es. 1-9 Nov vs 1-9 Dic)
+    const prevMonthKey = shiftMonthKey(monthKey, -1);
+    const prevMonthStart = `${prevMonthKey}-01`;
+    const todayDay = Number(todayISO.split("-")[2]) || 1;
+    const prevLastDay = Number(getMonthEndISO(prevMonthKey).split("-")[2]) || 28;
+    const prevMonthCutoff = `${prevMonthKey}-${String(
+      Math.min(todayDay, prevLastDay)
+    ).padStart(2, "0")}`;
 
     const [allTxRes, accRes, catRes, recRes, budgetRes] = await Promise.all([
       supabase
@@ -83,6 +103,7 @@ export async function GET() {
 
     let monthExpense = 0;
     let monthIncome = 0;
+    let prevMonthExpense = 0;
     const spendByCat = new Map<
       string,
       { name: string; color: string; total: number }
@@ -104,11 +125,22 @@ export async function GET() {
         );
       }
 
+      const isTransfer = Boolean(
+        tx.category_id && transferCatIds.has(tx.category_id)
+      );
+
+      // Confronto mese precedente (stesso intervallo giorni)
+      if (
+        !isTransfer &&
+        tx.type === "expense" &&
+        tx.date >= prevMonthStart &&
+        tx.date <= prevMonthCutoff
+      ) {
+        prevMonthExpense += tx.amount;
+      }
+
       if (tx.date >= monthStart) {
         monthTx.push(tx);
-        const isTransfer = Boolean(
-          tx.category_id && transferCatIds.has(tx.category_id)
-        );
         if (isTransfer) continue;
 
         if (tx.type === "expense") {
@@ -150,7 +182,24 @@ export async function GET() {
     const monthlyBudget =
       typeof budgetObj?.amount === "number" ? budgetObj.amount : 0;
 
+    // Calcola addebiti ricorrenti ancora in scadenza entro fine mese corrente
+    let remainingThisMonth = 0;
     const activeRules = (recRes.data ?? []).map((r) => {
+      const amt = Number(r.amount);
+      const freq = r.frequency as RecurringFrequency;
+      const daySetting =
+        r.day_of_month !== null && r.day_of_month !== undefined
+          ? Number(r.day_of_month)
+          : null;
+
+      let cursor = String(r.next_run_date);
+      let guard = 0;
+      while (cursor > todayISO && cursor <= monthEnd && guard < 10) {
+        remainingThisMonth += amt;
+        cursor = computeNextRunDate(cursor, freq, daySetting);
+        guard += 1;
+      }
+
       const cat = r.category_id ? catById.get(r.category_id) : null;
       const isInvestment =
         (cat?.name ?? "").toLowerCase().includes("investiment") ||
@@ -158,12 +207,16 @@ export async function GET() {
       return {
         id: r.id,
         name: r.name,
-        amount: Number(r.amount),
-        frequency: r.frequency as RecurringFrequency,
+        amount: amt,
+        frequency: freq,
         next_run_date: r.next_run_date,
         section: isInvestment ? ("investment" as const) : ("subscription" as const),
       };
     });
+
+    remainingThisMonth = Math.round(remainingThisMonth * 100) / 100;
+    const projectedEndOfMonthBalance =
+      Math.round((totalBalance - remainingThisMonth) * 100) / 100;
 
     const recurringMonthlyTotal =
       Math.round(
@@ -172,6 +225,13 @@ export async function GET() {
           0
         ) * 100
       ) / 100;
+
+    const expenseDeltaPct =
+      prevMonthExpense > 0
+        ? Math.round(
+            ((monthExpense - prevMonthExpense) / prevMonthExpense) * 100
+          )
+        : null;
 
     const recentTransactions = monthTx.slice(0, 5).map((tx) => {
       const cat = tx.category_id ? catById.get(tx.category_id) : null;
@@ -191,12 +251,16 @@ export async function GET() {
       monthKey,
       balances: {
         totalBalance,
+        remainingThisMonth,
+        projectedEndOfMonthBalance,
         accounts: accountBalances,
       },
       expenses: {
         monthExpense: Math.round(monthExpense * 100) / 100,
         monthIncome: Math.round(monthIncome * 100) / 100,
         monthNet: Math.round((monthIncome - monthExpense) * 100) / 100,
+        prevMonthExpense: Math.round(prevMonthExpense * 100) / 100,
+        expenseDeltaPct,
         monthlyBudget,
         topCategories,
         recentTransactions,

@@ -9,28 +9,43 @@ import type { Account, Category, Transaction, TransactionType } from "@/lib/type
 interface Props {
   accounts: Account[];
   categories: Category[];
+  initialTransaction?: Transaction | null;
   onClose: () => void;
-  onCreated: (tx: Transaction) => void;
+  onSaved: (tx: Transaction, isEdit: boolean) => void;
 }
 
 export function QuickAddModal({
   accounts,
   categories,
+  initialTransaction,
   onClose,
-  onCreated,
+  onSaved,
 }: Props) {
+  const isEdit = Boolean(initialTransaction);
   const defaultAccount =
-    accounts.find((a) => a.is_default)?.id ?? accounts[0]?.id ?? "";
+    initialTransaction?.account_id ??
+    accounts.find((a) => a.is_default)?.id ??
+    accounts[0]?.id ??
+    "";
 
-  const [type, setType] = useState<TransactionType>("expense");
-  const [amount, setAmount] = useState("");
+  const [type, setType] = useState<TransactionType>(
+    initialTransaction?.type ?? "expense"
+  );
+  const [amount, setAmount] = useState(
+    initialTransaction ? String(initialTransaction.amount) : ""
+  );
   const [accountId, setAccountId] = useState(defaultAccount);
   const [categoryId, setCategoryId] = useState(() => {
-    const first = categories.find((c) => c.type === "expense");
+    if (initialTransaction?.category_id) return initialTransaction.category_id;
+    const first = categories.find(
+      (c) => c.type === "expense" && c.name.toLowerCase() !== "trasferimento"
+    );
     return first?.id ?? "";
   });
-  const [date, setDate] = useState(getTodayISO());
-  const [description, setDescription] = useState("");
+  const [date, setDate] = useState(initialTransaction?.date ?? getTodayISO());
+  const [description, setDescription] = useState(
+    initialTransaction?.description ?? ""
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,8 +73,11 @@ export function QuickAddModal({
     setError(null);
 
     try {
-      const res = await fetch("/api/expenses/transactions", {
-        method: "POST",
+      const url = isEdit
+        ? `/api/expenses/transactions/${initialTransaction!.id}`
+        : "/api/expenses/transactions";
+      const res = await fetch(url, {
+        method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type,
@@ -79,7 +97,7 @@ export function QuickAddModal({
         setSaving(false);
         return;
       }
-      onCreated(data.transaction);
+      onSaved(data.transaction, isEdit);
       onClose();
     } catch {
       setError("Errore di rete.");
@@ -100,7 +118,7 @@ export function QuickAddModal({
       <div className="modal-card">
         <div className="modal-header">
           <h2 id="quick-add-title" className="section-title">
-            Nuovo movimento
+            {isEdit ? "Modifica movimento" : "Nuovo movimento"}
           </h2>
           <button
             type="button"
@@ -235,7 +253,11 @@ export function QuickAddModal({
               className="btn btn-primary"
               id="quick-add-submit"
             >
-              {saving ? "Salvataggio..." : "Salva movimento"}
+              {saving
+                ? "Salvataggio..."
+                : isEdit
+                  ? "Salva modifiche"
+                  : "Salva movimento"}
             </button>
           </div>
         </form>

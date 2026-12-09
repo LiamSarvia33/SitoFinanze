@@ -30,12 +30,16 @@ interface OverviewResponse {
   monthKey?: string;
   balances?: {
     totalBalance: number;
+    remainingThisMonth: number;
+    projectedEndOfMonthBalance: number;
     accounts: AccountBalance[];
   };
   expenses?: {
     monthExpense: number;
     monthIncome: number;
     monthNet: number;
+    prevMonthExpense: number;
+    expenseDeltaPct: number | null;
     monthlyBudget: number;
     topCategories: { name: string; color: string; total: number }[];
     recentTransactions: {
@@ -196,6 +200,15 @@ export function OverviewClient() {
               <p className="card-value num" style={{ marginTop: 2 }}>
                 {loading ? "—" : formatEUR(bal?.totalBalance ?? 0)}
               </p>
+              {!loading && bal && bal.remainingThisMonth > 0 ? (
+                <p className="budget-hint num">
+                  Fine mese stimato (dopo -{formatEUR(bal.remainingThisMonth)}{" "}
+                  di ricorrenti):{" "}
+                  <strong style={{ color: "var(--text)" }}>
+                    {formatEUR(bal.projectedEndOfMonthBalance)}
+                  </strong>
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -303,6 +316,23 @@ export function OverviewClient() {
           <p className="card-value num" style={{ color: "var(--negative)" }}>
             {loading ? "—" : formatEUR(exp?.monthExpense ?? 0)}
           </p>
+          {!loading &&
+          exp &&
+          exp.expenseDeltaPct !== null &&
+          exp.expenseDeltaPct !== undefined ? (
+            <p
+              className="budget-hint num"
+              style={{
+                color:
+                  exp.expenseDeltaPct <= 0
+                    ? "var(--positive)"
+                    : "var(--negative)",
+              }}
+            >
+              {exp.expenseDeltaPct > 0 ? "+" : ""}
+              {exp.expenseDeltaPct}% vs stesso periodo mese scorso
+            </p>
+          ) : null}
           {exp && exp.monthlyBudget > 0 ? (
             <p className="budget-hint num">
               Budget: {formatEUR(exp.monthlyBudget)}

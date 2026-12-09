@@ -90,6 +90,7 @@ export function SpeseClient() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("transactions");
 
   const [showQuickAdd, setShowQuickAdd] = useState(false);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [showCsvImport, setShowCsvImport] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
 
@@ -240,6 +241,74 @@ export function SpeseClient() {
     const savingsRate = income > 0 ? Math.round((net / income) * 100) : null;
     return { expense, income, net, savingsRate };
   }, [scopedTransactions, transferCatIds]);
+
+  const spendingPace = useMemo(() => {
+    if (totals.expense <= 0) return null;
+
+    let startISO = periodRange.start;
+    let endISO = periodRange.end;
+
+    if (periodMode === "all") {
+      const dates = scopedTransactions.map((t) => t.date).sort();
+      if (dates.length === 0) return null;
+      startISO = dates[0];
+      endISO = todayISO;
+    }
+
+    if (!startISO || !endISO) return null;
+    const effectiveEnd = endISO > todayISO ? todayISO : endISO;
+    if (effectiveEnd < startISO) return null;
+
+    const msPerDay = 86_400_000;
+    const startMs = Date.parse(`${startISO}T00:00:00Z`);
+    const endMs = Date.parse(`${effectiveEnd}T00:00:00Z`);
+    const days = Math.max(1, Math.floor((endMs - startMs) / msPerDay) + 1);
+    const daily = totals.expense / days;
+    const weekly = days >= 7 ? daily * 7 : null;
+    return { daily, weekly, days };
+  }, [totals.expense, periodRange, periodMode, scopedTransactions, todayISO]);
+
+  const prevMonthDeltaPct = useMemo(() => {
+    if (periodMode !== "month") return null;
+    const curMonth = anchorISO.slice(0, 7);
+    const [y, m] = curMonth.split("-").map(Number);
+    const prevDate = new Date(Date.UTC(y, m - 2, 1));
+    const prevKey = `${prevDate.getUTCFullYear()}-${String(
+      prevDate.getUTCMonth() + 1
+    ).padStart(2, "0")}`;
+
+    const isCurrentMonth = curMonth === todayISO.slice(0, 7);
+    const cutoffDay = isCurrentMonth ? Number(todayISO.split("-")[2]) || 31 : 31;
+    const prevLastDay = new Date(
+      Date.UTC(prevDate.getUTCFullYear(), prevDate.getUTCMonth() + 1, 0)
+    ).getUTCDate();
+    const prevCutoffISO = `${prevKey}-${String(
+      Math.min(cutoffDay, prevLastDay)
+    ).padStart(2, "0")}`;
+
+    let prevExp = 0;
+    for (const tx of transactions) {
+      if (tx.type !== "expense") continue;
+      if (tx.category_id && transferCatIds.has(tx.category_id)) continue;
+      if (selectedAccountId !== "all" && tx.account_id !== selectedAccountId) {
+        continue;
+      }
+      if (tx.date >= `${prevKey}-01` && tx.date <= prevCutoffISO) {
+        prevExp += tx.amount;
+      }
+    }
+
+    if (prevExp <= 0) return null;
+    return Math.round(((totals.expense - prevExp) / prevExp) * 100);
+  }, [
+    periodMode,
+    anchorISO,
+    todayISO,
+    transactions,
+    transferCatIds,
+    selectedAccountId,
+    totals.expense,
+  ]);
 
   const categoryBreakdown: CategoryBreakdownItem[] = useMemo(() => {
     const map = new Map<string, CategoryBreakdownItem>();
@@ -584,6 +653,28 @@ export function SpeseClient() {
           <p className="card-value num" style={{ color: "var(--negative)" }}>
             {formatEUR(totals.expense)}
           </p>
+          {spendingPace && periodMode !== "day" ? (
+            <p className="budget-hint num">
+              Media: {formatEUR(spendingPace.daily)}/giorno
+              {spendingPace.weekly !== null
+                ? ` · ${formatEUR(spendingPace.weekly)}/sett.`
+                : ""}
+            </p>
+          ) : null}
+          {prevMonthDeltaPct !== null ? (
+            <p
+              className="budget-hint num"
+              style={{
+                color:
+                  prevMonthDeltaPct <= 0
+                    ? "var(--positive)"
+                    : "var(--negative)",
+              }}
+            >
+              {prevMonthDeltaPct > 0 ? "+" : ""}
+              {prevMonthDeltaPct}% vs mese scorso
+            </p>
+          ) : null}
           {budgetPct !== null ? (
             <div style={{ marginTop: 10 }}>
               <div className="progress-track">
@@ -732,6 +823,18 @@ export function SpeseClient() {
                           {tx.type === "income" ? "+" : "-"}
                           {formatEUR(tx.amount)}
                         </strong>
+                        <button
+                          type="button"
+                          className="icon-btn icon-btn-sm"
+                          onClick={() => {
+                            setEditingTx(tx);
+                            setShowQuickAdd(true);
+                          }}
+                          aria-label="Modifica movimento"
+                          title="Modifica"
+                        >
+                          <Pencil size={13} />
+                        </button>
                         <button
                           type="button"
                           className="icon-btn icon-btn-sm"
@@ -961,8 +1064,19 @@ export function SpeseClient() {
         <QuickAddModal
           accounts={accounts}
           categories={categories}
-          onClose={closeQuickAdd}
-          onCreated={(tx) => setTransactions((prev) => [tx, ...prev])}
+          initialTransaction={editingTx}
+          onClose={() => {
+            setEditingTx(null);
+            closeQuickAdd();
+          }}
+          onSaved={(tx, isEdit) => {
+            setTransactions((prev) => {
+              const next = isEdit
+                ? prev.map((item) => (item.id === tx.id ? tx : item))
+                : [tx, ...prev];
+              return next.sort((a, b) => b.date.localeCompare(a.date));
+            });
+          }}
         />
       ) : null}
 
