@@ -49,7 +49,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="brand-mark" aria-hidden="true">
               <Wallet size={15} strokeWidth={2.2} />
             </span>
-            <span>FinancIO</span>
+            <span className="brand-wordmark">
+              FinancIO<span className="brand-dot" aria-hidden="true" />
+            </span>
           </Link>
 
           <nav className="nav-desktop" aria-label="Navigazione principale">

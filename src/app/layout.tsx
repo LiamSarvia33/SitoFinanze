@@ -42,7 +42,7 @@ const themeInitScript = `
     var stored = localStorage.getItem('sf_theme');
     var theme = (stored === 'light' || stored === 'dark')
       ? stored
-      : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      : 'dark';
     document.documentElement.setAttribute('data-theme', theme);
   } catch (e) {}
 })();
