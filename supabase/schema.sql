@@ -123,6 +123,7 @@ insert into public.categories (name, type, color) values
   ('Intrattenimento', 'expense', '#ec4899'),
   ('Salute', 'expense', '#ef4444'),
   ('Sport', 'expense', '#14b8a6'),
+  ('Skincare', 'expense', '#6db89b'),
   ('Shopping', 'expense', '#8b5cf6'),
   ('Altro', 'expense', '#64748b'),
   ('Osteria', 'income', '#10b981'),

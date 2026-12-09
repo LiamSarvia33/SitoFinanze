@@ -38,6 +38,8 @@ const CATEGORY_IMAGE_MAP: Record<string, string> = {
   altro: "/icons/categories/altro.png",
   lavoro: "/icons/categories/lavoro.png",
   osteria: "/icons/categories/osteria.png",
+  skincare: "/icons/categories/skincare.png",
+  "skin care": "/icons/categories/skincare.png",
 };
 
 interface Props {
