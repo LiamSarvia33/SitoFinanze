@@ -86,6 +86,8 @@ export function SpeseClient() {
   const [periodMode, setPeriodMode] = useState<PeriodMode>("month");
   const [anchorISO, setAnchorISO] = useState<string>(todayISO);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("all");
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
+  const [breakdownMode, setBreakdownMode] = useState<TransactionType>("expense");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<ActiveTab>("transactions");
 
@@ -198,8 +200,8 @@ export function SpeseClient() {
     [periodMode, anchorISO]
   );
 
-  // Transazioni filtrate per periodo (Giorno/Settimana/Mese/Anno/Totale) e conto
-  const scopedTransactions = useMemo(() => {
+  // Transazioni filtrate per periodo e conto (usate dal grafico categorie)
+  const periodAccountTransactions = useMemo(() => {
     return transactions.filter((tx) => {
       if (tx.date > todayISO) return false;
       if (periodRange.start && tx.date < periodRange.start) return false;
@@ -210,6 +212,14 @@ export function SpeseClient() {
       return true;
     });
   }, [transactions, todayISO, periodRange, selectedAccountId]);
+
+  // Transazioni filtrate anche per eventuale categoria singola
+  const scopedTransactions = useMemo(() => {
+    if (selectedCategoryId === "all") return periodAccountTransactions;
+    return periodAccountTransactions.filter(
+      (tx) => tx.category_id === selectedCategoryId
+    );
+  }, [periodAccountTransactions, selectedCategoryId]);
 
   const visibleTransactions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -293,6 +303,12 @@ export function SpeseClient() {
       if (selectedAccountId !== "all" && tx.account_id !== selectedAccountId) {
         continue;
       }
+      if (
+        selectedCategoryId !== "all" &&
+        tx.category_id !== selectedCategoryId
+      ) {
+        continue;
+      }
       if (tx.date >= `${prevKey}-01` && tx.date <= prevCutoffISO) {
         prevExp += tx.amount;
       }
@@ -307,14 +323,17 @@ export function SpeseClient() {
     transactions,
     transferCatIds,
     selectedAccountId,
+    selectedCategoryId,
     totals.expense,
   ]);
 
-  const categoryBreakdown: CategoryBreakdownItem[] = useMemo(() => {
+  const { categoryBreakdown, breakdownTotal } = useMemo(() => {
     const map = new Map<string, CategoryBreakdownItem>();
-    for (const tx of scopedTransactions) {
-      if (tx.type !== "expense") continue;
+    let total = 0;
+    for (const tx of periodAccountTransactions) {
+      if (tx.type !== breakdownMode) continue;
       if (tx.category_id && transferCatIds.has(tx.category_id)) continue;
+      total += tx.amount;
       const cat = tx.category_id ? categoryById.get(tx.category_id) : null;
       const id = cat?.id ?? "uncategorized";
       const existing = map.get(id);
@@ -325,15 +344,31 @@ export function SpeseClient() {
         map.set(id, {
           id,
           name: cat?.name ?? "Senza categoria",
-          color: cat?.color ?? "#64748b",
+          color:
+            cat?.color ??
+            (breakdownMode === "income" ? "#10b981" : "#64748b"),
           total: tx.amount,
           count: 1,
-          budget: periodMode === "month" ? (cat?.monthly_budget ?? null) : null,
+          budget:
+            breakdownMode === "expense" && periodMode === "month"
+              ? (cat?.monthly_budget ?? null)
+              : null,
         });
       }
     }
-    return Array.from(map.values()).sort((a, b) => b.total - a.total);
-  }, [scopedTransactions, categoryById, transferCatIds, periodMode]);
+    return {
+      categoryBreakdown: Array.from(map.values()).sort(
+        (a, b) => b.total - a.total
+      ),
+      breakdownTotal: total,
+    };
+  }, [
+    periodAccountTransactions,
+    breakdownMode,
+    categoryById,
+    transferCatIds,
+    periodMode,
+  ]);
 
   const monthlyTrend: MonthlyTrendPoint[] = useMemo(() => {
     const anchorMonth = anchorISO.slice(0, 7);
@@ -345,6 +380,12 @@ export function SpeseClient() {
       if (tx.date > todayISO) continue;
       if (tx.category_id && transferCatIds.has(tx.category_id)) continue;
       if (selectedAccountId !== "all" && tx.account_id !== selectedAccountId) {
+        continue;
+      }
+      if (
+        selectedCategoryId !== "all" &&
+        tx.category_id !== selectedCategoryId
+      ) {
         continue;
       }
       const mk = tx.date.slice(0, 7);
@@ -367,7 +408,14 @@ export function SpeseClient() {
         expense: bucket.expense,
       };
     });
-  }, [transactions, todayISO, anchorISO, selectedAccountId, transferCatIds]);
+  }, [
+    transactions,
+    todayISO,
+    anchorISO,
+    selectedAccountId,
+    selectedCategoryId,
+    transferCatIds,
+  ]);
 
   const handleDeleteTx = async (id: string) => {
     const prev = transactions;
@@ -614,42 +662,110 @@ export function SpeseClient() {
           </div>
         </div>
 
-        {periodMode !== "all" ? (
-          <div className="month-switcher">
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() =>
-                setAnchorISO((prev) => shiftPeriodAnchor(periodMode, prev, -1))
-              }
-              aria-label="Periodo precedente"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <span className="month-label" style={{ minWidth: 190 }}>
-              {periodRange.label}
-            </span>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() =>
-                setAnchorISO((prev) => shiftPeriodAnchor(periodMode, prev, 1))
-              }
-              aria-label="Periodo successivo"
-            >
-              <ChevronRight size={16} />
-            </button>
-            {anchorISO !== todayISO ? (
+        <div className="toolbar">
+          {periodMode !== "all" ? (
+            <div className="month-switcher">
               <button
                 type="button"
-                className="chip"
-                onClick={() => setAnchorISO(todayISO)}
+                className="icon-btn"
+                onClick={() =>
+                  setAnchorISO((prev) => shiftPeriodAnchor(periodMode, prev, -1))
+                }
+                aria-label="Periodo precedente"
               >
-                Oggi
+                <ChevronLeft size={16} />
+              </button>
+              <span className="month-label" style={{ minWidth: 190 }}>
+                {periodRange.label}
+              </span>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() =>
+                  setAnchorISO((prev) => shiftPeriodAnchor(periodMode, prev, 1))
+                }
+                aria-label="Periodo successivo"
+              >
+                <ChevronRight size={16} />
+              </button>
+              {anchorISO !== todayISO ? (
+                <button
+                  type="button"
+                  className="chip"
+                  onClick={() => setAnchorISO(todayISO)}
+                >
+                  Oggi
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            <div />
+          )}
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+            }}
+          >
+            <select
+              aria-label="Filtra per categoria singola"
+              value={selectedCategoryId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setSelectedCategoryId(nextId);
+                if (nextId !== "all") {
+                  const cat = categoryById.get(nextId);
+                  if (cat) setBreakdownMode(cat.type);
+                }
+              }}
+              className="input"
+              style={{
+                height: 36,
+                width: "auto",
+                minWidth: 190,
+                fontSize: "0.85rem",
+              }}
+              id="category-filter-select"
+            >
+              <option value="all">Tutte le categorie</option>
+              <optgroup label="Uscite">
+                {editableCategories
+                  .filter((c) => c.type === "expense")
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </optgroup>
+              <optgroup label="Entrate">
+                {editableCategories
+                  .filter((c) => c.type === "income")
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </optgroup>
+            </select>
+
+            {selectedCategoryId !== "all" ? (
+              <button
+                type="button"
+                className="chip active"
+                onClick={() => setSelectedCategoryId("all")}
+                title="Rimuovi filtro categoria"
+              >
+                <span>
+                  {categoryById.get(selectedCategoryId)?.name ?? "Categoria"}
+                </span>
+                <X size={13} />
               </button>
             ) : null}
           </div>
-        ) : null}
+        </div>
       </div>
 
       {/* 3 KPI Cards */}
@@ -729,10 +845,14 @@ export function SpeseClient() {
       </section>
 
       {/* Grafici */}
-      <section className="grid-2" aria-label="Grafici spese">
+      <section className="grid-2" aria-label="Grafici spese ed entrate">
         <CategoryBreakdownChart
+          mode={breakdownMode}
+          onModeChange={setBreakdownMode}
           items={categoryBreakdown}
-          totalSpent={totals.expense}
+          totalAmount={breakdownTotal}
+          selectedCategoryId={selectedCategoryId}
+          onSelectCategory={setSelectedCategoryId}
         />
         <MonthlyTrendChart data={monthlyTrend} />
       </section>
