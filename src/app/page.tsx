@@ -1,10 +1,10 @@
-import { AppShell } from "@/components/AppShell";
-import { OverviewClient } from "@/components/overview/OverviewClient";
+import { Suspense } from "react";
+import { QuickHomeClient } from "@/components/quick/QuickHomeClient";
 
 export default function HomePage() {
   return (
-    <AppShell>
-      <OverviewClient />
-    </AppShell>
+    <Suspense fallback={null}>
+      <QuickHomeClient />
+    </Suspense>
   );
 }

@@ -10,6 +10,7 @@ import {
   Plus,
   Receipt,
   Repeat,
+  Smartphone,
   Sun,
   Wallet,
 } from "lucide-react";
@@ -17,7 +18,7 @@ import type { ReactNode } from "react";
 import { useTheme } from "@/components/ThemeProvider";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Panoramica", icon: LayoutGrid },
+  { href: "/panoramica", label: "Panoramica", icon: LayoutGrid },
   { href: "/spese", label: "Spese", icon: Receipt },
   { href: "/abbonamenti", label: "Abbonamenti", icon: Repeat },
 ];
@@ -56,10 +57,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <nav className="nav-desktop" aria-label="Navigazione principale">
             {NAV_ITEMS.map((item) => {
-              const isActive =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(item.href);
+              const isActive = pathname.startsWith(item.href);
               return (
                 <Link
                   key={item.href}
@@ -80,6 +78,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <Plus size={16} strokeWidth={2.2} />
               <span>Nuova spesa</span>
+            </Link>
+
+            <Link
+              href="/"
+              className="btn btn-secondary btn-sm"
+              title="Torna alla schermata semplificata"
+              style={{ height: 36, padding: "0 10px" }}
+              id="open-simple-ui-btn"
+            >
+              <Smartphone size={15} />
+              <span>Rapida</span>
             </Link>
 
             <button
@@ -111,8 +120,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <nav className="bottom-nav" aria-label="Navigazione mobile">
         <Link
-          href="/"
-          className={`bottom-nav-item ${pathname === "/" ? "active" : ""}`}
+          href="/panoramica"
+          className={`bottom-nav-item ${pathname.startsWith("/panoramica") ? "active" : ""}`}
         >
           <LayoutGrid size={20} />
           <span>Panoramica</span>
