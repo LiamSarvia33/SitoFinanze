@@ -42,6 +42,7 @@ interface OverviewResponse {
     expenseDeltaPct: number | null;
     monthlyBudget: number;
     topCategories: { name: string; color: string; total: number }[];
+    topIncomeCategories: { name: string; color: string; total: number }[];
     recentTransactions: {
       id: string;
       date: string;
@@ -422,55 +423,113 @@ export function OverviewClient() {
         <div className="card">
           <div className="section-head">
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Repeat size={17} />
-              <h2 className="section-title">Ultimi movimenti</h2>
+              <Receipt size={17} style={{ color: "var(--positive)" }} />
+              <h2 className="section-title">Top entrate del mese</h2>
             </div>
-            <Link href="/abbonamenti" className="chip">
-              Abbonamenti <ArrowRight size={13} />
+            <Link href="/spese" className="chip">
+              Apri Spese <ArrowRight size={13} />
             </Link>
           </div>
 
-          {!exp || exp.recentTransactions.length === 0 ? (
+          {!exp ||
+          !exp.topIncomeCategories ||
+          exp.topIncomeCategories.length === 0 ? (
             <p className="empty-state">
-              Registra una spesa o importa il CSV di Monefy dalla sezione Spese.
+              Nessuna entrata registrata questo mese.
             </p>
           ) : (
-            <ul className="tx-list">
-              {exp.recentTransactions.map((tx) => (
-                <li key={tx.id} className="tx-row">
-                  <div className="tx-left">
-                    <CategoryIcon
-                      name={tx.categoryName}
-                      color={tx.categoryColor}
-                      size={30}
-                    />
-                    <div className="tx-info">
-                      <div className="tx-title">
-                        <span>{tx.categoryName}</span>
-                        {tx.description ? (
-                          <span className="tx-desc">· {tx.description}</span>
-                        ) : null}
-                      </div>
-                      <div className="tx-meta">{formatDateIT(tx.date)}</div>
+            <ul className="category-bars">
+              {exp.topIncomeCategories.map((cat) => {
+                const pct =
+                  exp.monthIncome > 0
+                    ? Math.round((cat.total / exp.monthIncome) * 100)
+                    : 0;
+                return (
+                  <li key={cat.name} className="category-bar-item">
+                    <div className="category-bar-head">
+                      <span className="category-bar-name">
+                        <CategoryIcon
+                          name={cat.name}
+                          color={cat.color}
+                          size={24}
+                        />
+                        {cat.name}
+                      </span>
+                      <span className="num">
+                        <strong style={{ color: "var(--positive)" }}>
+                          {formatEUR(cat.total)}
+                        </strong>
+                        <span className="text-muted"> · {pct}%</span>
+                      </span>
                     </div>
-                  </div>
-                  <strong
-                    className="num"
-                    style={{
-                      color:
-                        tx.type === "income"
-                          ? "var(--positive)"
-                          : "var(--text)",
-                    }}
-                  >
-                    {tx.type === "income" ? "+" : "-"}
-                    {formatEUR(tx.amount)}
-                  </strong>
-                </li>
-              ))}
+                    <div className="progress-track">
+                      <div
+                        className="progress-fill"
+                        style={{
+                          width: `${pct}%`,
+                          backgroundColor: cat.color,
+                        }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
+      </section>
+
+      <section className="card">
+        <div className="section-head">
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Repeat size={17} />
+            <h2 className="section-title">Ultimi movimenti</h2>
+          </div>
+          <Link href="/abbonamenti" className="chip">
+            Abbonamenti <ArrowRight size={13} />
+          </Link>
+        </div>
+
+        {!exp || exp.recentTransactions.length === 0 ? (
+          <p className="empty-state">
+            Registra una spesa o importa il CSV di Monefy dalla sezione Spese.
+          </p>
+        ) : (
+          <ul className="tx-list">
+            {exp.recentTransactions.map((tx) => (
+              <li key={tx.id} className="tx-row">
+                <div className="tx-left">
+                  <CategoryIcon
+                    name={tx.categoryName}
+                    color={tx.categoryColor}
+                    size={30}
+                  />
+                  <div className="tx-info">
+                    <div className="tx-title">
+                      <span>{tx.categoryName}</span>
+                      {tx.description ? (
+                        <span className="tx-desc">· {tx.description}</span>
+                      ) : null}
+                    </div>
+                    <div className="tx-meta">{formatDateIT(tx.date)}</div>
+                  </div>
+                </div>
+                <strong
+                  className="num"
+                  style={{
+                    color:
+                      tx.type === "income"
+                        ? "var(--positive)"
+                        : "var(--text)",
+                  }}
+                >
+                  {tx.type === "income" ? "+" : "-"}
+                  {formatEUR(tx.amount)}
+                </strong>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {showTransfer ? (

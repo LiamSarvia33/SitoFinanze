@@ -108,6 +108,10 @@ export async function GET() {
       string,
       { name: string; color: string; total: number }
     >();
+    const incomeByCat = new Map<
+      string,
+      { name: string; color: string; total: number }
+    >();
 
     const allTx = (allTxRes.data ?? []).map((t) => ({
       ...t,
@@ -158,6 +162,17 @@ export async function GET() {
           }
         } else {
           monthIncome += tx.amount;
+          const cat = tx.category_id ? catById.get(tx.category_id) : null;
+          const key = cat?.id ?? "none";
+          const cur = incomeByCat.get(key);
+          if (cur) cur.total += tx.amount;
+          else {
+            incomeByCat.set(key, {
+              name: cat?.name ?? "Senza categoria",
+              color: cat?.color ?? "#10b981",
+              total: tx.amount,
+            });
+          }
         }
       }
     }
@@ -175,6 +190,10 @@ export async function GET() {
       ) / 100;
 
     const topCategories = Array.from(spendByCat.values())
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 4);
+
+    const topIncomeCategories = Array.from(incomeByCat.values())
       .sort((a, b) => b.total - a.total)
       .slice(0, 4);
 
@@ -263,6 +282,7 @@ export async function GET() {
         expenseDeltaPct,
         monthlyBudget,
         topCategories,
+        topIncomeCategories,
         recentTransactions,
       },
       recurring: {
